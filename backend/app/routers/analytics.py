@@ -3,10 +3,14 @@ from sqlalchemy.orm import Session
 
 from app.core.dependencies import get_current_user
 from app.database.connection import get_db
+from app.models.expense import Expense
+from app.models.service_record import ServiceRecord
 from app.models.user import User
 from app.models.vehicle import Vehicle
 from app.schemas.analytics import (
     CategoryExpense,
+    ExpenseCreate,
+    ExpenseResponse,
     ExpenseSummary,
     MonthlyExpense,
     ServiceTypeExpense,
@@ -122,3 +126,63 @@ def vehicle_expense_comparison(
     current_user: User = Depends(get_current_user),
 ) -> list[VehicleExpenseComparison]:
     return compare_vehicle_expenses(db, current_user.id)
+
+
+@router.post(
+    "/vehicles/{vehicle_id}/expenses",
+    response_model=ExpenseResponse,
+    status_code=status.HTTP_201_CREATED,
+)
+def create_vehicle_expense(
+    vehicle_id: int,
+    data: ExpenseCreate,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+) -> Expense:
+    verify_vehicle_ownership(vehicle_id, current_user, db)
+
+    if data.service_record_id is not None:
+        service_record = (
+            db.query(ServiceRecord)
+            .filter(
+                ServiceRecord.id == data.service_record_id,
+                ServiceRecord.vehicle_id == vehicle_id,
+            )
+            .first()
+        )
+        if service_record is None:
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND,
+                detail="Service record not found for this vehicle",
+            )
+
+    expense = Expense(
+        vehicle_id=vehicle_id,
+        service_record_id=data.service_record_id,
+        category=data.category.strip(),
+        amount=data.amount,
+        expense_date=data.expense_date,
+        description=data.description.strip() if data.description else None,
+    )
+    db.add(expense)
+    db.commit()
+    db.refresh(expense)
+    return expense
+
+
+@router.get(
+    "/vehicles/{vehicle_id}/expenses",
+    response_model=list[ExpenseResponse],
+)
+def list_vehicle_expenses(
+    vehicle_id: int,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+) -> list[Expense]:
+    verify_vehicle_ownership(vehicle_id, current_user, db)
+    return (
+        db.query(Expense)
+        .filter(Expense.vehicle_id == vehicle_id)
+        .order_by(Expense.expense_date.desc(), Expense.id.desc())
+        .all()
+    )

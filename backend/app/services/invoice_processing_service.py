@@ -102,7 +102,11 @@ def extract_document_text(
     if is_supabase_path(file_path):
         try:
             with open_local_document_path(file_path) as path:
-                return _extract_document_text_from_path(path, file_type)
+                return _extract_document_text_from_path(
+                    path,
+                    file_type,
+                    allow_external_path=True,
+                )
         except (FileNotFoundError, OSError, ValueError) as error:
             raise InvoiceProcessingError("Document file does not exist") from error
 
@@ -113,13 +117,17 @@ def extract_document_text(
 def _extract_document_text_from_path(
     path: Path,
     file_type: str,
+    allow_external_path: bool = False,
 ) -> DocumentTextExtraction:
     confidence_scores: list[float] = []
     extraction_methods: set[str] = set()
     extracted_pages: list[str] = []
 
     if file_type == "application/pdf":
-        pdf_result = extract_pdf_text(path)
+        pdf_result = extract_pdf_text(
+            path,
+            allow_external_path=allow_external_path,
+        )
         for page_data in pdf_result["pages"]:
             page_number = page_data["page_number"]
             if page_data["requires_ocr"]:

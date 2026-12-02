@@ -33,14 +33,20 @@ class PDFTextExtractionResult(TypedDict):
     ocr_required_pages: list[int]
 
 
-def extract_pdf_text(file_path: str | Path) -> PDFTextExtractionResult:
+def extract_pdf_text(
+    file_path: str | Path,
+    allow_external_path: bool = False,
+) -> PDFTextExtractionResult:
     try:
         path = Path(file_path).resolve(strict=True)
-        storage_directory = UPLOAD_DIR.resolve(strict=True)
+        if not allow_external_path:
+            storage_directory = UPLOAD_DIR.resolve(strict=True)
     except (OSError, RuntimeError, ValueError) as error:
         raise InvoiceExtractionError("Invoice file does not exist") from error
 
-    if path.parent != storage_directory or not path.is_file():
+    if not path.is_file() or (
+        not allow_external_path and path.parent != storage_directory
+    ):
         raise InvoiceExtractionError("Invalid invoice file")
 
     if path.suffix.lower() != ".pdf":

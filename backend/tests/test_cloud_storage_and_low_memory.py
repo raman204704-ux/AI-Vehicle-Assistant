@@ -1,11 +1,18 @@
+import tempfile
 import unittest
+from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import MagicMock, patch
 
+import pymupdf
 from pydantic import SecretStr
 
 from app.core.config import settings
 from app.services import document_service
+from app.services.invoice_text_extractor import (
+    InvoiceExtractionError,
+    extract_pdf_text,
+)
 from app.services.rag.rag_service import RAGService
 
 
@@ -100,3 +107,19 @@ class SupabaseStorageTests(unittest.TestCase):
     def test_rejects_supabase_path_traversal(self) -> None:
         with self.assertRaises(ValueError):
             document_service._parse_supabase_path("supabase://documents/../secret.pdf")
+
+    def test_extract_pdf_text_allows_external_temp_file_only_when_enabled(self) -> None:
+        pdf_doc = pymupdf.open()
+        page = pdf_doc.new_page()
+        page.insert_text((50, 50), "Vehicle Maintenance Invoice 2026 Toyota Corolla Oil Change 2400.00")
+        with tempfile.NamedTemporaryFile(suffix=".pdf", delete=False) as tmp:
+            tmp.write(pdf_doc.tobytes())
+            tmp_path = Path(tmp.name)
+        try:
+            with self.assertRaises(InvoiceExtractionError):
+                extract_pdf_text(tmp_path)
+            result = extract_pdf_text(tmp_path, allow_external_path=True)
+            self.assertEqual(result["total_pages"], 1)
+            self.assertIn("Toyota Corolla", result["full_text"])
+        finally:
+            tmp_path.unlink(missing_ok=True)
