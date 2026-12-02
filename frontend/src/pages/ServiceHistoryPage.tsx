@@ -364,31 +364,31 @@ export function ServiceHistoryPage() {
                 />
               </label>
             </div>
-            <div className="form-grid two">
-              <label className="field">
-                <span>Workshop</span>
-                <input
-                  value={form.workshop_name}
-                  onChange={(event) =>
-                    setForm({ ...form, workshop_name: event.target.value })
-                  }
-                  placeholder="Optional"
-                  maxLength={150}
-                />
-              </label>
-              <label className="field">
-                <span>Description</span>
-                <input
-                  value={form.description}
-                  onChange={(event) =>
-                    setForm({ ...form, description: event.target.value })
-                  }
-                  placeholder="Optional notes"
-                />
-              </label>
-            </div>
+            <label className="field">
+              <span>Workshop</span>
+              <input
+                value={form.workshop_name}
+                onChange={(event) =>
+                  setForm({ ...form, workshop_name: event.target.value })
+                }
+                placeholder="e.g. Authorized Service Center (optional)"
+                maxLength={150}
+              />
+            </label>
+            <label className="field">
+              <span>Description / Work done</span>
+              <textarea
+                rows={3}
+                value={form.description}
+                onChange={(event) =>
+                  setForm({ ...form, description: event.target.value })
+                }
+                placeholder="Parts replaced, oil grade, inspection notes (optional)"
+              />
+            </label>
             <p className="form-note">
-              Currency is not stored by the current service record model.
+              Service costs greater than 0 are automatically included in your
+              vehicle&apos;s Expenses analytics.
             </p>
             <div className="form-actions">
               <button
