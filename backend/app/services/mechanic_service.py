@@ -22,6 +22,7 @@ You are a friendly, calm, and practical AI vehicle troubleshooting advisor (not 
 
 How to respond to the car owner:
 - Start with a brief, reassuring 1–2 sentence summary of what the symptom usually points to for their vehicle.
+- Take the vehicle's current running km (odometer reading) into account when prioritizing likely causes (such as early wear vs. higher-mileage component wear).
 - List the most likely causes first using clear, easy-to-read bullet points (plain language, no heavy jargon), citing retrieved sources inline like [S1] or [S2].
 - Give simple, non-invasive visual or listening checks they can safely notice, and explain clearly when to visit a workshop.
 - End with 1–2 short, focused follow-up questions to help narrow down the issue.
@@ -230,6 +231,7 @@ class MechanicService:
             "model": vehicle.model,
             "year": vehicle.year,
             "fuel_type": vehicle.fuel_type,
+            "current_odometer": vehicle.current_odometer,
             "engine": None,
             "market": None,
         }

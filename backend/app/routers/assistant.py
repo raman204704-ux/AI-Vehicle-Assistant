@@ -50,6 +50,7 @@ def ask_vehicle_question(
         "model": vehicle.model,
         "year": vehicle.year,
         "fuel_type": vehicle.fuel_type,
+        "current_odometer": vehicle.current_odometer,
         "engine": request.engine,
         "market": request.market,
     }

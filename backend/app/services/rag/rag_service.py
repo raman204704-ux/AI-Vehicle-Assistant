@@ -471,6 +471,11 @@ class RAGService:
                 vehicle["model"],
                 str(vehicle["year"]),
                 vehicle["fuel_type"],
+                (
+                    f"Current odometer: {vehicle['current_odometer']} km"
+                    if vehicle.get("current_odometer") is not None
+                    else ""
+                ),
                 vehicle.get("engine") or "",
                 vehicle.get("market") or "",
             )
