@@ -348,7 +348,12 @@ class RAGService:
             return answer
 
         valid_ids = {source["source_id"] for source in sources}
-        cited_ids = set(re.findall(r"\[\s*(S[^\]]+?)\s*\]", answer))
+        cited_ids: set[str] = set()
+        for group in re.findall(r"\[\s*(S[^\]]+?)\s*\]", answer):
+            for token in re.split(r"[,;]\s*", group):
+                cleaned = token.strip()
+                if cleaned:
+                    cited_ids.add(cleaned)
         invalid_ids = cited_ids - valid_ids
         if not cited_ids or invalid_ids:
             logger.warning(
