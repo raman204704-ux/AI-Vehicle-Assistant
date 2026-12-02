@@ -1,7 +1,10 @@
-# Vehicle Maintenance Assistant
+# AI Vehicle Maintenance Assistant
 
 A vehicle maintenance assistant with a React frontend, FastAPI backend, and
 PostgreSQL vehicle-management API.
+
+- **Live App:** <https://ai-vehicle-assistant-nine.vercel.app>
+- **Backend API Docs:** <https://ai-vehicle-assistant.onrender.com/docs>
 
 ## Configure PostgreSQL
 

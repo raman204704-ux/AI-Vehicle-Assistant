@@ -1,0 +1,4 @@
+User-agent: *
+Allow: /
+
+Sitemap: https://ai-vehicle-assistant-nine.vercel.app/sitemap.xml
