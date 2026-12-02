@@ -18,7 +18,7 @@ class Settings(BaseSettings):
     access_token_expire_minutes: int = Field(default=30, gt=0)
     upload_dir: Path = Path("uploads/documents")
     groq_api_key: SecretStr | None = None
-    groq_model: str = "llama-3.3-70b-versatile"
+    groq_model: str = "openai/gpt-oss-120b"
     tavily_api_key: SecretStr | None = None
     redis_url: str = "redis://localhost:6379/0"
     reminder_mileage_threshold_km: float = Field(default=500, ge=0)
