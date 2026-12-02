@@ -1,5 +1,5 @@
-import { ArrowDownRight, ArrowUpRight, CircleDollarSign } from "lucide-react";
-import { useEffect, useMemo, useState } from "react";
+import { ArrowDownRight, ArrowUpRight, CircleDollarSign, Plus } from "lucide-react";
+import { useCallback, useEffect, useMemo, useState, type FormEvent } from "react";
 import {
   Bar,
   BarChart,
@@ -16,6 +16,8 @@ import {
 import {
   api,
   type CategoryExpense,
+  type ExpenseInput,
+  type ExpenseRecord,
   type ExpenseSummary,
   type MonthlyExpense,
   type ServiceTypeExpense,
@@ -28,6 +30,7 @@ import {
   EmptyState,
   ErrorBanner,
   formatAmount,
+  formatDate,
   LoadingState,
   PageHeader,
   Panel,
@@ -41,6 +44,7 @@ interface ExpenseData {
   yearly: YearlyExpense[];
   services: ServiceTypeExpense[];
   comparison: VehicleExpenseComparison[];
+  expenses: ExpenseRecord[];
 }
 
 const chartColors = ["#2f805c", "#e7a64a", "#627fd2", "#a57ac7", "#53a6a1", "#e47e68"];
@@ -51,9 +55,16 @@ export function ExpensesPage() {
   const [vehicles, setVehicles] = useState<Vehicle[]>([]);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
+  const [formOpen, setFormOpen] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const [category, setCategory] = useState("Oil & Fluids");
+  const [amount, setAmount] = useState("");
+  const [expenseDate, setExpenseDate] = useState(() =>
+    new Date().toISOString().slice(0, 10),
+  );
+  const [description, setDescription] = useState("");
 
-  useEffect(() => {
-    let cancelled = false;
+  const loadExpenses = useCallback(async () => {
     if (!activeVehicle) {
       setData(null);
       return;
@@ -61,51 +72,85 @@ export function ExpensesPage() {
     setLoading(true);
     setError("");
     const vehicleId = activeVehicle.id;
-    Promise.all([
-      api<ExpenseSummary>(`/analytics/vehicles/${vehicleId}/summary`),
-      api<CategoryExpense[]>(`/analytics/vehicles/${vehicleId}/categories`),
-      api<MonthlyExpense[]>(`/analytics/vehicles/${vehicleId}/monthly`),
-      api<YearlyExpense[]>(`/analytics/vehicles/${vehicleId}/yearly`),
-      api<ServiceTypeExpense[]>(`/analytics/vehicles/${vehicleId}/services`),
-      api<VehicleExpenseComparison[]>("/analytics/expenses/comparison"),
-      api<Vehicle[]>("/vehicles/"),
-    ])
-      .then(
-        ([
-          summary,
-          categories,
-          monthly,
-          yearly,
-          services,
-          comparison,
-          allVehicles,
-        ]) => {
-          if (cancelled) return;
-          setData({
-            summary,
-            categories,
-            monthly,
-            yearly,
-            services,
-            comparison,
-          });
-          setVehicles(allVehicles);
-        },
-      )
-      .catch((reason: unknown) => {
-        if (!cancelled) {
-          setError(
-            reason instanceof Error ? reason.message : "Could not load expenses",
-          );
-        }
-      })
-      .finally(() => {
-        if (!cancelled) setLoading(false);
+    try {
+      const [
+        summary,
+        categories,
+        monthly,
+        yearly,
+        services,
+        comparison,
+        allVehicles,
+        expenses,
+      ] = await Promise.all([
+        api<ExpenseSummary>(`/analytics/vehicles/${vehicleId}/summary`),
+        api<CategoryExpense[]>(`/analytics/vehicles/${vehicleId}/categories`),
+        api<MonthlyExpense[]>(`/analytics/vehicles/${vehicleId}/monthly`),
+        api<YearlyExpense[]>(`/analytics/vehicles/${vehicleId}/yearly`),
+        api<ServiceTypeExpense[]>(`/analytics/vehicles/${vehicleId}/services`),
+        api<VehicleExpenseComparison[]>("/analytics/expenses/comparison"),
+        api<Vehicle[]>("/vehicles/"),
+        api<ExpenseRecord[]>(`/analytics/vehicles/${vehicleId}/expenses`),
+      ]);
+      setData({
+        summary,
+        categories,
+        monthly,
+        yearly,
+        services,
+        comparison,
+        expenses,
       });
-    return () => {
-      cancelled = true;
-    };
+      setVehicles(allVehicles);
+    } catch (reason: unknown) {
+      setError(
+        reason instanceof Error ? reason.message : "Could not load expenses",
+      );
+    } finally {
+      setLoading(false);
+    }
   }, [activeVehicle]);
+
+  useEffect(() => {
+    void loadExpenses();
+  }, [loadExpenses]);
+
+  async function saveExpense(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!activeVehicle) return;
+    const parsedAmount = Number(amount);
+    if (!Number.isFinite(parsedAmount) || parsedAmount <= 0) {
+      setError("Enter a valid positive expense amount.");
+      return;
+    }
+    setSaving(true);
+    setError("");
+    try {
+      const body: ExpenseInput = {
+        category: category.trim(),
+        amount: parsedAmount,
+        expense_date: expenseDate,
+        description: description.trim() || null,
+      };
+      await api<ExpenseRecord>(
+        `/analytics/vehicles/${activeVehicle.id}/expenses`,
+        {
+          method: "POST",
+          body: JSON.stringify(body),
+        },
+      );
+      setAmount("");
+      setDescription("");
+      setFormOpen(false);
+      await loadExpenses();
+    } catch (reason: unknown) {
+      setError(
+        reason instanceof Error ? reason.message : "Could not save expense",
+      );
+    } finally {
+      setSaving(false);
+    }
+  }
 
   const monthlyData = useMemo(
     () =>
@@ -154,12 +199,80 @@ export function ExpensesPage() {
         title="A clearer view of your spend."
         description="Understand the expenses recorded for this vehicle over time."
         action={
-          <span className="quiet-label">
-            <CircleDollarSign size={16} /> Amounts shown in recorded units
-          </span>
+          <button
+            className="button primary"
+            type="button"
+            onClick={() => setFormOpen((open) => !open)}
+          >
+            <Plus size={16} /> {formOpen ? "Close form" : "Add expense"}
+          </button>
         }
       />
       {error && <ErrorBanner message={error} onDismiss={() => setError("")} />}
+
+      {formOpen && (
+        <Panel
+          title="Record an expense"
+          subtitle="Add fuel, parts, insurance, or maintenance costs directly"
+        >
+          <form className="form-grid" onSubmit={(e) => void saveExpense(e)}>
+            <label className="field">
+              <span>Category</span>
+              <input
+                type="text"
+                required
+                maxLength={100}
+                value={category}
+                onChange={(e) => setCategory(e.target.value)}
+                placeholder="e.g. Fuel, Brakes, Insurance"
+              />
+            </label>
+            <label className="field">
+              <span>Amount</span>
+              <input
+                type="number"
+                required
+                min="0.01"
+                step="0.01"
+                value={amount}
+                onChange={(e) => setAmount(e.target.value)}
+                placeholder="e.g. 2500"
+              />
+            </label>
+            <label className="field">
+              <span>Date</span>
+              <input
+                type="date"
+                required
+                value={expenseDate}
+                onChange={(e) => setExpenseDate(e.target.value)}
+              />
+            </label>
+            <label className="field">
+              <span>Description</span>
+              <input
+                type="text"
+                maxLength={500}
+                value={description}
+                onChange={(e) => setDescription(e.target.value)}
+                placeholder="Optional note"
+              />
+            </label>
+            <div className="form-actions">
+              <button
+                className="button ghost"
+                type="button"
+                onClick={() => setFormOpen(false)}
+              >
+                Cancel
+              </button>
+              <button className="button primary" type="submit" disabled={saving}>
+                {saving ? "Saving..." : "Save expense"}
+              </button>
+            </div>
+          </form>
+        </Panel>
+      )}
 
       {loading ? (
         <LoadingState label="Gathering your expense insights..." />
@@ -409,6 +522,39 @@ export function ExpensesPage() {
               </div>
             </Panel>
           ) : null}
+          {data?.expenses.length ? (
+            <Panel
+              title="Recorded expenses"
+              subtitle="All logged expenses for this vehicle"
+            >
+              <div className="table-wrap">
+                <table className="data-table">
+                  <thead>
+                    <tr>
+                      <th>Category</th>
+                      <th>Date</th>
+                      <th>Amount</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {data.expenses.map((expense) => (
+                      <tr key={expense.id}>
+                        <td>
+                          <strong>{expense.category}</strong>
+                          {expense.description && (
+                            <small>{expense.description}</small>
+                          )}
+                        </td>
+                        <td>{formatDate(expense.expense_date)}</td>
+                        <td>{formatAmount(expense.amount)}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </Panel>
+          ) : null}
+
           <p className="footnote">
             The current expense records do not store currency or refund details;
             totals are shown as recorded and should only be compared when they

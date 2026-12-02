@@ -90,6 +90,24 @@ export interface VehicleExpenseComparison {
   total_expenses: number;
 }
 
+export interface ExpenseRecord {
+  id: number;
+  vehicle_id: number;
+  service_record_id: number | null;
+  category: string;
+  amount: number;
+  expense_date: string;
+  description: string | null;
+  created_at: string | null;
+}
+
+export interface ExpenseInput {
+  category: string;
+  amount: number;
+  expense_date: string;
+  description: string | null;
+}
+
 export interface Reminder {
   id: number;
   vehicle_id: number;
