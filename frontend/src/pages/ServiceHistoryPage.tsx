@@ -27,10 +27,21 @@ import {
   StatusBadge,
 } from "../components/Shared";
 
+const SERVICE_TYPE_PRESETS = [
+  "1st Service",
+  "2nd Service",
+  "3rd Service",
+  "4th Service",
+  "5th Service",
+] as const;
+
+const CUSTOM_SERVICE_TYPE = "__custom__";
+
 interface ServiceFormState {
   service_date: string;
   odometer_reading: string;
-  service_type: string;
+  service_type_choice: string;
+  custom_service_type: string;
   description: string;
   workshop_name: string;
   total_cost: string;
@@ -40,7 +51,8 @@ function initialForm(odometer = 0): ServiceFormState {
   return {
     service_date: new Date().toISOString().slice(0, 10),
     odometer_reading: String(odometer),
-    service_type: "",
+    service_type_choice: SERVICE_TYPE_PRESETS[0],
+    custom_service_type: "",
     description: "",
     workshop_name: "",
     total_cost: "0",
@@ -48,10 +60,14 @@ function initialForm(odometer = 0): ServiceFormState {
 }
 
 function toInput(form: ServiceFormState): ServiceRecordInput {
+  const serviceType =
+    form.service_type_choice === CUSTOM_SERVICE_TYPE
+      ? form.custom_service_type.trim()
+      : form.service_type_choice;
   return {
     service_date: form.service_date,
     odometer_reading: Number(form.odometer_reading),
-    service_type: form.service_type.trim(),
+    service_type: serviceType,
     description: form.description.trim() || null,
     workshop_name: form.workshop_name.trim() || null,
     total_cost: Number(form.total_cost),
@@ -105,10 +121,16 @@ export function ServiceHistoryPage() {
 
   function openEdit(record: ServiceRecord) {
     setEditing(record);
+    const isPreset = SERVICE_TYPE_PRESETS.includes(
+      record.service_type as (typeof SERVICE_TYPE_PRESETS)[number],
+    );
     setForm({
       service_date: record.service_date,
       odometer_reading: String(record.odometer_reading),
-      service_type: record.service_type,
+      service_type_choice: isPreset
+        ? record.service_type
+        : CUSTOM_SERVICE_TYPE,
+      custom_service_type: isPreset ? "" : record.service_type,
       description: record.description ?? "",
       workshop_name: record.workshop_name ?? "",
       total_cost: String(record.total_cost),
@@ -267,17 +289,42 @@ export function ServiceHistoryPage() {
             {error && <ErrorBanner message={error} />}
             <label className="field">
               <span>Service type</span>
-              <input
-                value={form.service_type}
+              <select
+                value={form.service_type_choice}
                 onChange={(event) =>
-                  setForm({ ...form, service_type: event.target.value })
+                  setForm({
+                    ...form,
+                    service_type_choice: event.target.value,
+                  })
                 }
-                placeholder="e.g. Engine oil change"
                 required
-                minLength={2}
-                maxLength={100}
-              />
+              >
+                {SERVICE_TYPE_PRESETS.map((preset) => (
+                  <option key={preset} value={preset}>
+                    {preset}
+                  </option>
+                ))}
+                <option value={CUSTOM_SERVICE_TYPE}>Custom</option>
+              </select>
             </label>
+            {form.service_type_choice === CUSTOM_SERVICE_TYPE && (
+              <label className="field">
+                <span>Custom service type</span>
+                <input
+                  value={form.custom_service_type}
+                  onChange={(event) =>
+                    setForm({
+                      ...form,
+                      custom_service_type: event.target.value,
+                    })
+                  }
+                  placeholder="e.g. Engine oil change"
+                  required
+                  minLength={2}
+                  maxLength={100}
+                />
+              </label>
+            )}
             <div className="form-grid three">
               <label className="field">
                 <span>Service date</span>
