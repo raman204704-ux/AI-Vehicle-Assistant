@@ -101,15 +101,24 @@ export function DocumentsPage() {
 
   async function upload(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (!activeVehicle || !file) {
-      setError("Choose a file before uploading.");
+    const hasDetails = Boolean(
+      documentType ||
+        startDate ||
+        expiryDate ||
+        documentNumber.trim() ||
+        issuer.trim() ||
+        cost.trim() ||
+        notes.trim(),
+    );
+    if (!activeVehicle || (!file && !hasDetails)) {
+      setError("Attach a file or enter at least one document detail.");
       return;
     }
     setUploading(true);
     setError("");
     try {
       const body = new FormData();
-      body.append("file", file);
+      if (file) body.append("file", file);
       if (documentType) body.append("document_type", documentType);
       if (startDate) body.append("start_date", startDate);
       if (expiryDate) body.append("expiry_date", expiryDate);
@@ -292,9 +301,13 @@ export function DocumentsPage() {
                 onClick={() => fileInput.current?.click()}
               >
                 <span className="upload-icon"><FileUp size={21} /></span>
-                <strong>{file ? file.name : "Choose a file to upload"}</strong>
+                <strong>
+                  {file ? file.name : "Choose a file to upload (optional)"}
+                </strong>
                 <small>
-                  {file ? formatBytes(file.size) : "Browse from your device"}
+                  {file
+                    ? formatBytes(file.size)
+                    : "Attach PDF/image, or save dates & details without a file"}
                 </small>
               </button>
               <input
@@ -388,9 +401,23 @@ export function DocumentsPage() {
               </div>
               <button
                 className="button primary wide"
-                disabled={!file || uploading}
+                disabled={
+                  uploading ||
+                  (!file &&
+                    !documentType &&
+                    !startDate &&
+                    !expiryDate &&
+                    !documentNumber.trim() &&
+                    !issuer.trim() &&
+                    !cost.trim() &&
+                    !notes.trim())
+                }
               >
-                {uploading ? "Uploading..." : "Upload document"}
+                {uploading
+                  ? "Saving..."
+                  : file
+                    ? "Upload document"
+                    : "Save document details"}
                 <FilePlus2 size={16} />
               </button>
               <p className="form-note">
@@ -452,13 +479,15 @@ export function DocumentsPage() {
                       >
                         <Pencil size={16} />
                       </button>
-                      <button
-                        className="icon-button"
-                        aria-label={`Download ${document.file_name}`}
-                        onClick={() => void download(document)}
-                      >
-                        <ArrowDownToLine size={16} />
-                      </button>
+                      {document.file_type !== "application/x-metadata" && (
+                        <button
+                          className="icon-button"
+                          aria-label={`Download ${document.file_name}`}
+                          onClick={() => void download(document)}
+                        >
+                          <ArrowDownToLine size={16} />
+                        </button>
+                      )}
                       <button
                         className="icon-button danger-hover"
                         aria-label={`Delete ${document.file_name}`}

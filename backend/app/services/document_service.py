@@ -298,6 +298,43 @@ def sync_document_expense(db: Session, document: Document) -> None:
         document.extracted_data = data or None
 
 
+def create_metadata_only_document(
+    db: Session,
+    vehicle: Vehicle,
+    document_type: str | None,
+    metadata: dict[str, Any] | None = None,
+) -> Document:
+    cleaned_metadata = {
+        k: v for k, v in (metadata or {}).items() if v is not None and v != ""
+    }
+    if not document_type and not cleaned_metadata:
+        raise ValueError("Provide a file or at least one document detail")
+
+    label = (document_type or "document").replace("_", " ").strip().title()
+    doc_number = cleaned_metadata.get("document_number")
+    display_name = (
+        f"{label} ({doc_number})"
+        if isinstance(doc_number, str) and doc_number.strip()
+        else f"{label} Record"
+    )
+    document = Document(
+        vehicle_id=vehicle.id,
+        file_name=display_name[:255],
+        file_path="",
+        file_type="application/x-metadata",
+        file_size=0,
+        document_type=document_type,
+        processing_status="metadata_only",
+        extracted_data=cleaned_metadata or None,
+    )
+    db.add(document)
+    db.flush()
+    sync_document_expense(db, document)
+    db.commit()
+    db.refresh(document)
+    return document
+
+
 def upload_document(
     db: Session,
     vehicle: Vehicle,

@@ -32,6 +32,7 @@ from app.schemas.document import (
 from app.services.document_service import (
     UPLOAD_DIR,
     build_document_overview,
+    create_metadata_only_document,
     delete_document_file,
     is_supabase_path,
     move_document_to_trash,
@@ -66,7 +67,7 @@ router = APIRouter(
 def upload_vehicle_document(
     vehicle_id: int,
     background_tasks: BackgroundTasks,
-    file: UploadFile = File(...),
+    file: UploadFile | None = File(default=None),
     document_type: str | None = Form(default=None, max_length=50),
     start_date: date | None = Form(default=None),
     expiry_date: date | None = Form(default=None),
@@ -100,20 +101,35 @@ def upload_vehicle_document(
         "notes": notes.strip() if notes else None,
     }
 
+    has_file = file is not None and bool(file.filename and file.filename.strip())
+
     try:
-        document = upload_document(db, vehicle, file, document_type, metadata=metadata)
-        if should_process_invoice(document.document_type):
-            background_tasks.add_task(
-                process_document_in_background,
-                document.id,
-            )
-        return document
+        if has_file and file is not None:
+            document = upload_document(db, vehicle, file, document_type, metadata=metadata)
+            if should_process_invoice(document.document_type):
+                background_tasks.add_task(
+                    process_document_in_background,
+                    document.id,
+                )
+            return document
+
+        return create_metadata_only_document(
+            db,
+            vehicle,
+            document_type,
+            metadata=metadata,
+        )
     except FileValidationError as error:
         raise HTTPException(
             status_code=error.status_code,
             detail=error.detail,
         ) from error
-    except (OSError, ValueError) as error:
+    except ValueError as error:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            detail=str(error),
+        ) from error
+    except OSError as error:
         logger.exception("Document file storage failed")
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
@@ -200,6 +216,11 @@ def patch_document_metadata(
     )
     if document is None:
         raise HTTPException(status_code=404, detail="Document not found")
+    if not document.file_path or document.file_type == "application/x-metadata":
+        raise HTTPException(
+            status_code=404,
+            detail="No file is attached to this document record",
+        )
 
     return update_document_metadata(
         db,
@@ -228,6 +249,11 @@ def download_document(
     )
     if document is None:
         raise HTTPException(status_code=404, detail="Document not found")
+    if not document.file_path or document.file_type == "application/x-metadata":
+        raise HTTPException(
+            status_code=404,
+            detail="No file is attached to this document record",
+        )
 
     download_name = Path(document.file_name.replace("\\", "/")).name
     download_name = "".join(
@@ -307,16 +333,23 @@ def delete_document(
     )
     if document is None:
         raise HTTPException(status_code=404, detail="Document not found")
+    if not document.file_path or document.file_type == "application/x-metadata":
+        raise HTTPException(
+            status_code=404,
+            detail="No file is attached to this document record",
+        )
 
     original_path = document.file_path
-    try:
-        trash_path = move_document_to_trash(original_path)
-    except (OSError, ValueError) as error:
-        logger.exception("Could not prepare document for deletion")
-        raise HTTPException(
-            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-            detail="Could not prepare document for deletion",
-        ) from error
+    trash_path: str | None = None
+    if original_path:
+        try:
+            trash_path = move_document_to_trash(original_path)
+        except (OSError, ValueError) as error:
+            logger.exception("Could not prepare document for deletion")
+            raise HTTPException(
+                status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+                detail="Could not prepare document for deletion",
+            ) from error
 
     try:
         db.delete(document)
