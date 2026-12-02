@@ -1,19 +1,30 @@
 import tempfile
 import unittest
+from datetime import date, timedelta
 from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import MagicMock, patch
 
 import pymupdf
 from pydantic import SecretStr
+from sqlalchemy import create_engine
+from sqlalchemy.orm import Session
+from sqlalchemy.pool import StaticPool
 
 from app.core.config import settings
+from app.database.connection import Base
+from app.models import Document, Expense, User, Vehicle
+from app.schemas.service_history import ServiceRecordCreate, ServiceRecordUpdate
 from app.services import document_service
 from app.services.invoice_text_extractor import (
     InvoiceExtractionError,
     extract_pdf_text,
 )
 from app.services.rag.rag_service import RAGService
+from app.services.service_history_service import (
+    create_service_record,
+    update_service_record,
+)
 
 
 class LowMemoryRAGTests(unittest.TestCase):
@@ -123,3 +134,105 @@ class SupabaseStorageTests(unittest.TestCase):
             self.assertIn("Toyota Corolla", result["full_text"])
         finally:
             tmp_path.unlink(missing_ok=True)
+
+
+class ServiceAndDocumentExpenseOverviewTests(unittest.TestCase):
+    def setUp(self) -> None:
+        self.engine = create_engine(
+            "sqlite://",
+            connect_args={"check_same_thread": False},
+            poolclass=StaticPool,
+        )
+        Base.metadata.create_all(self.engine)
+        self.db = Session(self.engine)
+        user = User(email="test@example.com", hashed_password="hash")
+        self.db.add(user)
+        self.db.flush()
+        self.vehicle = Vehicle(
+            user_id=user.id,
+            vehicle_name="Corolla",
+            manufacturer="Toyota",
+            model="Corolla",
+            year=2021,
+            fuel_type="petrol",
+            registration_number="DL01AB1234",
+            current_odometer=30000,
+        )
+        self.db.add(self.vehicle)
+        self.db.commit()
+
+    def tearDown(self) -> None:
+        self.db.close()
+        Base.metadata.drop_all(self.engine)
+        self.engine.dispose()
+
+    def test_manual_service_record_syncs_expense(self) -> None:
+        res = create_service_record(
+            self.db,
+            self.vehicle.id,
+            ServiceRecordCreate(
+                service_date=date(2026, 11, 1),
+                odometer_reading=30000,
+                service_type="1st Service",
+                description="First periodic service",
+                total_cost=3500.0,
+            ),
+        )
+        record = res["record"]
+        expenses = self.db.query(Expense).filter(Expense.service_record_id == record.id).all()
+        self.assertEqual(len(expenses), 1)
+        self.assertEqual(expenses[0].amount, 3500.0)
+        self.assertEqual(expenses[0].category, "1st Service")
+
+        update_service_record(
+            self.db,
+            record,
+            ServiceRecordUpdate(total_cost=4200.0),
+        )
+        self.db.refresh(expenses[0])
+        self.assertEqual(expenses[0].amount, 4200.0)
+
+    def test_document_overview_and_cost_sync(self) -> None:
+        today = date.today()
+        ins_doc = Document(
+            vehicle_id=self.vehicle.id,
+            file_name="insurance.pdf",
+            file_path="private/insurance.pdf",
+            file_type="application/pdf",
+            document_type="insurance",
+            extracted_data={
+                "start_date": (today - timedelta(days=30)).isoformat(),
+                "expiry_date": (today + timedelta(days=200)).isoformat(),
+                "document_number": "POL-9988",
+                "issuer": "HDFC ERGO",
+                "cost": 12500.0,
+            },
+        )
+        puc_doc = Document(
+            vehicle_id=self.vehicle.id,
+            file_name="puc.pdf",
+            file_path="private/puc.pdf",
+            file_type="application/pdf",
+            document_type="emission_certificate",
+            extracted_data={
+                "start_date": (today - timedelta(days=200)).isoformat(),
+                "expiry_date": (today - timedelta(days=5)).isoformat(),
+                "document_number": "PUC-4411",
+                "cost": 150.0,
+            },
+        )
+        self.db.add_all([ins_doc, puc_doc])
+        self.db.flush()
+        document_service.sync_document_expense(self.db, ins_doc)
+        document_service.sync_document_expense(self.db, puc_doc)
+        self.db.commit()
+
+        overview = document_service.build_document_overview(
+            self.vehicle, [ins_doc, puc_doc]
+        )
+        self.assertEqual(overview["insurance"]["status"], "active")
+        self.assertEqual(overview["insurance"]["document_number"], "POL-9988")
+        self.assertEqual(overview["pollution"]["status"], "expired")
+        self.assertEqual(overview["registration"]["status"], "missing")
+        self.assertEqual(overview["total_document_cost"], 12650.0)
+        self.assertEqual(self.db.query(Expense).count(), 2)

@@ -4,21 +4,28 @@ import {
   FilePlus2,
   FileText,
   FileUp,
+  Pencil,
+  ShieldCheck,
   Trash2,
+  X,
 } from "lucide-react";
 import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 
 import {
   api,
   downloadDocument,
+  type DocumentOverview,
+  type DocumentOverviewItem,
   type DocumentRecord,
 } from "../api";
 import { useVehicle } from "../components/AppShell";
 import {
   EmptyState,
   ErrorBanner,
+  formatAmount,
   formatDate,
   LoadingState,
+  Modal,
   PageHeader,
   Panel,
   StatusBadge,
@@ -38,10 +45,26 @@ function safeDownloadName(name: string): string {
 export function DocumentsPage() {
   const { activeVehicle } = useVehicle();
   const [documents, setDocuments] = useState<DocumentRecord[]>([]);
+  const [overview, setOverview] = useState<DocumentOverview | null>(null);
   const [documentType, setDocumentType] = useState("");
+  const [startDate, setStartDate] = useState("");
+  const [expiryDate, setExpiryDate] = useState("");
+  const [documentNumber, setDocumentNumber] = useState("");
+  const [issuer, setIssuer] = useState("");
+  const [cost, setCost] = useState("");
+  const [notes, setNotes] = useState("");
   const [file, setFile] = useState<File | null>(null);
   const [loading, setLoading] = useState(false);
   const [uploading, setUploading] = useState(false);
+  const [editingDoc, setEditingDoc] = useState<DocumentRecord | null>(null);
+  const [savingMeta, setSavingMeta] = useState(false);
+  const [editType, setEditType] = useState("");
+  const [editStartDate, setEditStartDate] = useState("");
+  const [editExpiryDate, setEditExpiryDate] = useState("");
+  const [editDocNumber, setEditDocNumber] = useState("");
+  const [editIssuer, setEditIssuer] = useState("");
+  const [editCost, setEditCost] = useState("");
+  const [editNotes, setEditNotes] = useState("");
   const [error, setError] = useState("");
   const fileInput = useRef<HTMLInputElement>(null);
 
@@ -49,16 +72,20 @@ export function DocumentsPage() {
     const vehicleId = activeVehicle?.id;
     if (!vehicleId) {
       setDocuments([]);
+      setOverview(null);
       return;
     }
     setLoading(true);
     setError("");
     try {
-      setDocuments(
-        await api<DocumentRecord[]>(
+      const [docs, overviewData] = await Promise.all([
+        api<DocumentRecord[]>(
           `/vehicles/${vehicleId}/documents?skip=0&limit=100`,
         ),
-      );
+        api<DocumentOverview>(`/vehicles/${vehicleId}/documents/overview`),
+      ]);
+      setDocuments(docs);
+      setOverview(overviewData);
     } catch (reason) {
       setError(
         reason instanceof Error ? reason.message : "Could not load documents",
@@ -84,18 +111,75 @@ export function DocumentsPage() {
       const body = new FormData();
       body.append("file", file);
       if (documentType) body.append("document_type", documentType);
+      if (startDate) body.append("start_date", startDate);
+      if (expiryDate) body.append("expiry_date", expiryDate);
+      if (documentNumber.trim()) body.append("document_number", documentNumber.trim());
+      if (issuer.trim()) body.append("issuer", issuer.trim());
+      if (cost.trim()) body.append("cost", cost.trim());
+      if (notes.trim()) body.append("notes", notes.trim());
       await api<DocumentRecord>(
         `/vehicles/${activeVehicle.id}/documents`,
         { method: "POST", body },
       );
       setFile(null);
       setDocumentType("");
+      setStartDate("");
+      setExpiryDate("");
+      setDocumentNumber("");
+      setIssuer("");
+      setCost("");
+      setNotes("");
       if (fileInput.current) fileInput.current.value = "";
       await loadDocuments();
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : "Could not upload file");
     } finally {
       setUploading(false);
+    }
+  }
+
+  function openEditMetadata(doc: DocumentRecord) {
+    const data = doc.extracted_data ?? {};
+    setEditingDoc(doc);
+    setEditType(doc.document_type ?? "");
+    setEditStartDate(typeof data.start_date === "string" ? data.start_date : "");
+    setEditExpiryDate(typeof data.expiry_date === "string" ? data.expiry_date : "");
+    setEditDocNumber(typeof data.document_number === "string" ? data.document_number : "");
+    setEditIssuer(typeof data.issuer === "string" ? data.issuer : "");
+    setEditCost(
+      typeof data.cost === "number" || typeof data.cost === "string"
+        ? String(data.cost)
+        : "",
+    );
+    setEditNotes(typeof data.notes === "string" ? data.notes : "");
+  }
+
+  async function saveMetadata(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!editingDoc) return;
+    setSavingMeta(true);
+    setError("");
+    try {
+      await api<DocumentRecord>(`/documents/${editingDoc.id}/metadata`, {
+        method: "PATCH",
+        body: JSON.stringify({
+          document_type: editType || null,
+          start_date: editStartDate || null,
+          expiry_date: editExpiryDate || null,
+          document_number: editDocNumber.trim() || null,
+          issuer: editIssuer.trim() || null,
+          cost: editCost.trim() ? Number(editCost) : null,
+          notes: editNotes.trim() || null,
+        }),
+      });
+      setEditingDoc(null);
+      await loadDocuments();
+    } catch (reason) {
+      setError(
+        reason instanceof Error ? reason.message : "Could not update document details",
+      );
+    } finally {
+      setSavingMeta(false);
     }
   }
 
@@ -136,6 +220,62 @@ export function DocumentsPage() {
       />
       {error && <ErrorBanner message={error} onDismiss={() => setError("")} />}
 
+      {activeVehicle && overview && (
+        <Panel
+          title="Vehicle documents & compliance overview"
+          subtitle={`${overview.vehicle.manufacturer} ${overview.vehicle.model} (${overview.vehicle.year}) · Reg: ${overview.vehicle.registration_number} · Fuel: ${overview.vehicle.fuel_type} · ${overview.vehicle.current_odometer.toLocaleString()} km`}
+          action={
+            <span className="quiet-label">
+              <ShieldCheck size={16} /> Total document spend:{" "}
+              {formatAmount(overview.total_document_cost)}
+            </span>
+          }
+        >
+          <div className="stat-grid">
+            {(
+              [
+                overview.registration,
+                overview.pollution,
+                overview.insurance,
+                overview.warranty,
+              ] as DocumentOverviewItem[]
+            ).map((item) => (
+              <article className="panel-inset" key={item.category} style={{ padding: "1rem", borderRadius: "12px", border: "1px solid var(--border)" }}>
+                <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: "0.5rem", marginBottom: "0.5rem" }}>
+                  <strong>{item.label}</strong>
+                  <StatusBadge status={item.status} />
+                </div>
+                <div style={{ display: "grid", gap: "0.25rem", fontSize: "0.875rem" }}>
+                  <span>
+                    Start / Reg date:{" "}
+                    <strong>{item.start_date ? formatDate(item.start_date) : "Not set"}</strong>
+                  </span>
+                  <span>
+                    Expiry date:{" "}
+                    <strong>{item.expiry_date ? formatDate(item.expiry_date) : "Not set"}</strong>
+                  </span>
+                  <span>
+                    Doc / Policy no.:{" "}
+                    <strong>{item.document_number || "Not set"}</strong>
+                  </span>
+                  {item.issuer && (
+                    <span>
+                      Issuer: <strong>{item.issuer}</strong>
+                    </span>
+                  )}
+                  {item.cost !== null && (
+                    <span>
+                      Cost: <strong>{formatAmount(item.cost)}</strong>
+                    </span>
+                  )}
+                  {item.notes && <small>{item.notes}</small>}
+                </div>
+              </article>
+            ))}
+          </div>
+        </Panel>
+      )}
+
       <section className="dashboard-grid document-grid">
         <Panel title="Add a document" subtitle="PDF, JPG, JPEG, or PNG · up to 10 MB">
           {!activeVehicle ? (
@@ -173,14 +313,79 @@ export function DocumentsPage() {
                   onChange={(event) => setDocumentType(event.target.value)}
                 >
                   <option value="">Choose a type (optional)</option>
+                  <option value="registration">Registration / RC</option>
+                  <option value="emission_certificate">Pollution / PUC</option>
+                  <option value="insurance">Insurance</option>
+                  <option value="warranty">Warranty</option>
                   <option value="invoice">Invoice</option>
                   <option value="receipt">Receipt</option>
                   <option value="bill">Bill</option>
-                  <option value="insurance">Insurance</option>
-                  <option value="registration">Registration</option>
                   <option value="other">Other</option>
                 </select>
               </label>
+              <div className="form-grid two">
+                <label className="field">
+                  <span>Start / Reg. date</span>
+                  <input
+                    type="date"
+                    value={startDate}
+                    onChange={(event) => setStartDate(event.target.value)}
+                  />
+                </label>
+                <label className="field">
+                  <span>Expiry date</span>
+                  <input
+                    type="date"
+                    value={expiryDate}
+                    onChange={(event) => setExpiryDate(event.target.value)}
+                  />
+                </label>
+              </div>
+              <div className="form-grid two">
+                <label className="field">
+                  <span>Document / Policy no.</span>
+                  <input
+                    type="text"
+                    maxLength={100}
+                    value={documentNumber}
+                    onChange={(event) => setDocumentNumber(event.target.value)}
+                    placeholder="Optional"
+                  />
+                </label>
+                <label className="field">
+                  <span>Cost (added to expenses)</span>
+                  <input
+                    type="number"
+                    min="0"
+                    step="0.01"
+                    value={cost}
+                    onChange={(event) => setCost(event.target.value)}
+                    placeholder="Optional"
+                  />
+                </label>
+              </div>
+              <div className="form-grid two">
+                <label className="field">
+                  <span>Issuer / Provider</span>
+                  <input
+                    type="text"
+                    maxLength={150}
+                    value={issuer}
+                    onChange={(event) => setIssuer(event.target.value)}
+                    placeholder="e.g. RTO, Insurer"
+                  />
+                </label>
+                <label className="field">
+                  <span>Notes / Sensitive details</span>
+                  <input
+                    type="text"
+                    maxLength={500}
+                    value={notes}
+                    onChange={(event) => setNotes(event.target.value)}
+                    placeholder="Optional"
+                  />
+                </label>
+              </div>
               <button
                 className="button primary wide"
                 disabled={!file || uploading}
@@ -222,11 +427,31 @@ export function DocumentsPage() {
                         {formatBytes(document.file_size)} ·{" "}
                         {formatDate(document.uploaded_at)}
                       </small>
+                      {document.extracted_data && (
+                        <small>
+                          {typeof document.extracted_data.start_date === "string"
+                            ? `Start: ${formatDate(document.extracted_data.start_date)} `
+                            : ""}
+                          {typeof document.extracted_data.expiry_date === "string"
+                            ? `· Exp: ${formatDate(document.extracted_data.expiry_date)} `
+                            : ""}
+                          {typeof document.extracted_data.cost === "number"
+                            ? `· Cost: ${formatAmount(document.extracted_data.cost)}`
+                            : ""}
+                        </small>
+                      )}
                       <div className="document-status">
                         <StatusBadge status={document.processing_status} />
                       </div>
                     </div>
                     <div className="document-actions">
+                      <button
+                        className="icon-button"
+                        aria-label={`Edit details for ${document.file_name}`}
+                        onClick={() => openEditMetadata(document)}
+                      >
+                        <Pencil size={16} />
+                      </button>
                       <button
                         className="icon-button"
                         aria-label={`Download ${document.file_name}`}
@@ -255,6 +480,104 @@ export function DocumentsPage() {
           )}
         </Panel>
       </section>
+
+      {editingDoc && (
+        <Modal
+          title={`Edit details · ${editingDoc.file_name}`}
+          onClose={() => setEditingDoc(null)}
+        >
+          <form className="form-stack" onSubmit={(e) => void saveMetadata(e)}>
+            <label className="field">
+              <span>Document type</span>
+              <select
+                value={editType}
+                onChange={(event) => setEditType(event.target.value)}
+              >
+                <option value="">Uncategorized</option>
+                <option value="registration">Registration / RC</option>
+                <option value="emission_certificate">Pollution / PUC</option>
+                <option value="insurance">Insurance</option>
+                <option value="warranty">Warranty</option>
+                <option value="invoice">Invoice</option>
+                <option value="receipt">Receipt</option>
+                <option value="bill">Bill</option>
+                <option value="other">Other</option>
+              </select>
+            </label>
+            <div className="form-grid two">
+              <label className="field">
+                <span>Start / Reg. date</span>
+                <input
+                  type="date"
+                  value={editStartDate}
+                  onChange={(event) => setEditStartDate(event.target.value)}
+                />
+              </label>
+              <label className="field">
+                <span>Expiry date</span>
+                <input
+                  type="date"
+                  value={editExpiryDate}
+                  onChange={(event) => setEditExpiryDate(event.target.value)}
+                />
+              </label>
+            </div>
+            <div className="form-grid two">
+              <label className="field">
+                <span>Document / Policy no.</span>
+                <input
+                  type="text"
+                  maxLength={100}
+                  value={editDocNumber}
+                  onChange={(event) => setEditDocNumber(event.target.value)}
+                />
+              </label>
+              <label className="field">
+                <span>Cost (synced to expenses)</span>
+                <input
+                  type="number"
+                  min="0"
+                  step="0.01"
+                  value={editCost}
+                  onChange={(event) => setEditCost(event.target.value)}
+                />
+              </label>
+            </div>
+            <div className="form-grid two">
+              <label className="field">
+                <span>Issuer / Provider</span>
+                <input
+                  type="text"
+                  maxLength={150}
+                  value={editIssuer}
+                  onChange={(event) => setEditIssuer(event.target.value)}
+                />
+              </label>
+              <label className="field">
+                <span>Notes / Sensitive details</span>
+                <input
+                  type="text"
+                  maxLength={500}
+                  value={editNotes}
+                  onChange={(event) => setEditNotes(event.target.value)}
+                />
+              </label>
+            </div>
+            <div className="form-actions">
+              <button
+                type="button"
+                className="button secondary"
+                onClick={() => setEditingDoc(null)}
+              >
+                <X size={16} /> Cancel
+              </button>
+              <button className="button primary" disabled={savingMeta}>
+                {savingMeta ? "Saving..." : "Save details"}
+              </button>
+            </div>
+          </form>
+        </Modal>
+      )}
     </div>
   );
 }

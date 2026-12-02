@@ -156,7 +156,42 @@ export interface DocumentRecord {
   file_size: number | null;
   document_type: string | null;
   processing_status: string;
+  extracted_data?: Record<string, unknown> | null;
   uploaded_at: string;
+}
+
+export interface DocumentOverviewItem {
+  category: string;
+  label: string;
+  status: string;
+  document_id: number | null;
+  file_name: string | null;
+  start_date: string | null;
+  expiry_date: string | null;
+  document_number: string | null;
+  issuer: string | null;
+  cost: number | null;
+  notes: string | null;
+  sensitive_details: Record<string, unknown>;
+}
+
+export interface DocumentOverview {
+  vehicle: {
+    id: number;
+    vehicle_name: string;
+    manufacturer: string;
+    model: string;
+    year: number;
+    fuel_type: string;
+    registration_number: string;
+    current_odometer: number;
+  };
+  registration: DocumentOverviewItem;
+  pollution: DocumentOverviewItem;
+  insurance: DocumentOverviewItem;
+  warranty: DocumentOverviewItem;
+  total_documents: number;
+  total_document_cost: number;
 }
 
 export interface Source {

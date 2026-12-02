@@ -1,10 +1,12 @@
 from collections.abc import Iterator
 from contextlib import contextmanager
+from datetime import date
 import logging
 import os
 import tempfile
 import uuid
 from pathlib import Path
+from typing import Any
 
 import httpx
 from fastapi import UploadFile
@@ -14,6 +16,7 @@ from sqlalchemy.orm import Session
 from app.core.config import settings
 from app.core.file_validation import validate_upload_file
 from app.models.document import Document
+from app.models.expense import Expense
 from app.models.vehicle import Vehicle
 
 logger = logging.getLogger(__name__)
@@ -227,17 +230,89 @@ def restore_document_from_trash(trash_path: str, original_path: str) -> None:
         os.replace(trash, original)
 
 
+def _parse_iso_date(value: object) -> date | None:
+    if isinstance(value, date):
+        return value
+    if isinstance(value, str) and value.strip():
+        try:
+            return date.fromisoformat(value.strip()[:10])
+        except ValueError:
+            return None
+    return None
+
+
+def sync_document_expense(db: Session, document: Document) -> None:
+    """Create or update an Expense row when a non-invoice document defines a cost > 0."""
+    data = dict(document.extracted_data) if isinstance(document.extracted_data, dict) else {}
+    raw_cost = data.get("cost")
+    try:
+        cost = float(raw_cost) if raw_cost is not None else 0.0
+    except (TypeError, ValueError):
+        cost = 0.0
+
+    expense_id = data.get("expense_id")
+    existing_expense = (
+        db.query(Expense)
+        .filter(
+            Expense.id == expense_id,
+            Expense.vehicle_id == document.vehicle_id,
+        )
+        .first()
+        if isinstance(expense_id, int)
+        else None
+    )
+
+    if cost > 0:
+        category = (document.document_type or "Document").replace("_", " ").strip().title()
+        expense_date = (
+            _parse_iso_date(data.get("start_date"))
+            or (document.uploaded_at.date() if document.uploaded_at else date.today())
+        )
+        doc_num = data.get("document_number")
+        description = (
+            f"{document.file_name} ({doc_num})"
+            if isinstance(doc_num, str) and doc_num.strip()
+            else document.file_name
+        )
+        if existing_expense is not None:
+            existing_expense.category = category
+            existing_expense.amount = cost
+            existing_expense.expense_date = expense_date
+            existing_expense.description = description
+        else:
+            expense = Expense(
+                vehicle_id=document.vehicle_id,
+                service_record_id=None,
+                category=category,
+                amount=cost,
+                expense_date=expense_date,
+                description=description,
+            )
+            db.add(expense)
+            db.flush()
+            data["expense_id"] = expense.id
+            document.extracted_data = data
+    elif existing_expense is not None:
+        db.delete(existing_expense)
+        data.pop("expense_id", None)
+        document.extracted_data = data or None
+
+
 def upload_document(
     db: Session,
     vehicle: Vehicle,
     upload: UploadFile,
     document_type: str | None,
+    metadata: dict[str, Any] | None = None,
 ) -> Document:
     validated_upload = validate_upload_file(upload)
     stored_file = save_document(
         validated_upload.content,
         validated_upload.file_type,
     )
+    cleaned_metadata = {
+        k: v for k, v in (metadata or {}).items() if v is not None and v != ""
+    }
     document = Document(
         vehicle_id=vehicle.id,
         file_name=validated_upload.file_name,
@@ -246,9 +321,12 @@ def upload_document(
         file_size=validated_upload.file_size,
         document_type=document_type,
         processing_status="uploaded",
+        extracted_data=cleaned_metadata or None,
     )
     try:
         db.add(document)
+        db.flush()
+        sync_document_expense(db, document)
         db.commit()
     except SQLAlchemyError:
         db.rollback()
@@ -260,3 +338,135 @@ def upload_document(
 
     db.refresh(document)
     return document
+
+
+def update_document_metadata(
+    db: Session,
+    document: Document,
+    updates: dict[str, Any],
+) -> Document:
+    if "document_type" in updates:
+        raw_type = updates.pop("document_type")
+        document.document_type = raw_type.strip() if isinstance(raw_type, str) and raw_type.strip() else None
+
+    data = dict(document.extracted_data) if isinstance(document.extracted_data, dict) else {}
+    for key, value in updates.items():
+        if isinstance(value, date):
+            data[key] = value.isoformat()
+        elif isinstance(value, str):
+            trimmed = value.strip()
+            if trimmed:
+                data[key] = trimmed
+            else:
+                data.pop(key, None)
+        elif value is None:
+            data.pop(key, None)
+        else:
+            data[key] = value
+
+    document.extracted_data = data or None
+    sync_document_expense(db, document)
+    db.commit()
+    db.refresh(document)
+    return document
+
+
+_OVERVIEW_CATEGORY_ALIASES: dict[str, tuple[str, str]] = {
+    "registration": ("registration", "Registration / RC"),
+    "rc": ("registration", "Registration / RC"),
+    "emission_certificate": ("pollution", "Pollution / PUC"),
+    "emission": ("pollution", "Pollution / PUC"),
+    "pollution": ("pollution", "Pollution / PUC"),
+    "puc": ("pollution", "Pollution / PUC"),
+    "insurance": ("insurance", "Insurance Policy"),
+    "warranty": ("warranty", "Warranty"),
+}
+
+
+def _compute_expiry_status(has_doc: bool, expiry_raw: object) -> str:
+    if not has_doc:
+        return "missing"
+    expiry = _parse_iso_date(expiry_raw)
+    if expiry is None:
+        return "uploaded"
+    days_left = (expiry - date.today()).days
+    if days_left < 0:
+        return "expired"
+    if days_left <= 30:
+        return "expiring_soon"
+    return "active"
+
+
+def build_document_overview(vehicle: Vehicle, documents: list[Document]) -> dict[str, Any]:
+    buckets: dict[str, dict[str, Any]] = {
+        "registration": {"category": "registration", "label": "Registration / RC", "status": "missing", "sensitive_details": {}},
+        "pollution": {"category": "pollution", "label": "Pollution / PUC", "status": "missing", "sensitive_details": {}},
+        "insurance": {"category": "insurance", "label": "Insurance Policy", "status": "missing", "sensitive_details": {}},
+        "warranty": {"category": "warranty", "label": "Warranty", "status": "missing", "sensitive_details": {}},
+    }
+
+    total_cost = 0.0
+    for doc in documents:
+        data = doc.extracted_data if isinstance(doc.extracted_data, dict) else {}
+        raw_cost = data.get("cost") or data.get("total_amount")
+        try:
+            doc_cost = float(raw_cost) if raw_cost is not None else None
+        except (TypeError, ValueError):
+            doc_cost = None
+        if doc_cost and doc_cost > 0:
+            total_cost += doc_cost
+
+        doc_type_key = (doc.document_type or "").strip().casefold()
+        mapped = _OVERVIEW_CATEGORY_ALIASES.get(doc_type_key)
+        if not mapped:
+            continue
+        bucket_key, label = mapped
+        if buckets[bucket_key].get("document_id") is not None:
+            continue  # documents are ordered newest-first; keep latest per category
+
+        start_date = data.get("start_date") or data.get("registration_date") or data.get("invoice_date")
+        expiry_date = data.get("expiry_date")
+        doc_number = data.get("document_number") or data.get("invoice_number")
+        issuer = data.get("issuer") or data.get("workshop_name")
+        notes = data.get("notes")
+
+        sensitive = {
+            k: v
+            for k, v in data.items()
+            if k not in {"expense_id", "start_date", "expiry_date", "document_number", "issuer", "cost", "notes"}
+            and v not in (None, "", [], {})
+        }
+
+        buckets[bucket_key] = {
+            "category": bucket_key,
+            "label": label,
+            "status": _compute_expiry_status(True, expiry_date),
+            "document_id": doc.id,
+            "file_name": doc.file_name,
+            "start_date": str(start_date) if start_date else None,
+            "expiry_date": str(expiry_date) if expiry_date else None,
+            "document_number": str(doc_number) if doc_number else None,
+            "issuer": str(issuer) if issuer else None,
+            "cost": doc_cost,
+            "notes": str(notes) if notes else None,
+            "sensitive_details": sensitive,
+        }
+
+    return {
+        "vehicle": {
+            "id": vehicle.id,
+            "vehicle_name": vehicle.vehicle_name,
+            "manufacturer": vehicle.manufacturer,
+            "model": vehicle.model,
+            "year": vehicle.year,
+            "fuel_type": vehicle.fuel_type,
+            "registration_number": vehicle.registration_number,
+            "current_odometer": vehicle.current_odometer,
+        },
+        "registration": buckets["registration"],
+        "pollution": buckets["pollution"],
+        "insurance": buckets["insurance"],
+        "warranty": buckets["warranty"],
+        "total_documents": len(documents),
+        "total_document_cost": round(total_cost, 2),
+    }

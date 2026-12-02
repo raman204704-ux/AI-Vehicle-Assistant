@@ -65,6 +65,38 @@ def find_duplicate_service(
     return query.first()
 
 
+def _sync_manual_service_expense(db: Session, record: ServiceRecord) -> None:
+    """Keep one Expense row synchronized with a manual service record when total_cost > 0."""
+    if record.source_type != "manual":
+        return
+
+    existing_expense = (
+        db.query(Expense)
+        .filter(Expense.service_record_id == record.id)
+        .first()
+    )
+    if record.total_cost and record.total_cost > 0:
+        description = record.description or record.workshop_name or record.service_type
+        if existing_expense is not None:
+            existing_expense.category = record.service_type
+            existing_expense.amount = record.total_cost
+            existing_expense.expense_date = record.service_date
+            existing_expense.description = description
+        else:
+            db.add(
+                Expense(
+                    vehicle_id=record.vehicle_id,
+                    service_record_id=record.id,
+                    category=record.service_type,
+                    amount=record.total_cost,
+                    expense_date=record.service_date,
+                    description=description,
+                )
+            )
+    elif existing_expense is not None:
+        db.delete(existing_expense)
+
+
 def create_service_record(
     db: Session,
     vehicle_id: int,
@@ -92,6 +124,8 @@ def create_service_record(
         source_document_id=None,
     )
     db.add(record)
+    db.flush()
+    _sync_manual_service_expense(db, record)
     _commit(db)
     db.refresh(record)
     return {"duplicate": False, "record": record}
@@ -215,6 +249,7 @@ def update_service_record(
     for field, value in update_data.items():
         setattr(record, field, value)
 
+    _sync_manual_service_expense(db, record)
     _commit(db)
     db.refresh(record)
     return {"duplicate": False, "record": record}

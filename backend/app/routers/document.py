@@ -1,3 +1,4 @@
+from datetime import date
 import logging
 from pathlib import Path
 
@@ -23,14 +24,20 @@ from app.database.connection import get_db
 from app.models.document import Document
 from app.models.user import User
 from app.models.vehicle import Vehicle
-from app.schemas.document import DocumentResponse
+from app.schemas.document import (
+    DocumentMetadataUpdate,
+    DocumentOverviewResponse,
+    DocumentResponse,
+)
 from app.services.document_service import (
     UPLOAD_DIR,
+    build_document_overview,
     delete_document_file,
     is_supabase_path,
     move_document_to_trash,
     read_document_bytes,
     restore_document_from_trash,
+    update_document_metadata,
     upload_document,
 )
 from app.services.invoice_processing_service import (
@@ -61,6 +68,12 @@ def upload_vehicle_document(
     background_tasks: BackgroundTasks,
     file: UploadFile = File(...),
     document_type: str | None = Form(default=None, max_length=50),
+    start_date: date | None = Form(default=None),
+    expiry_date: date | None = Form(default=None),
+    document_number: str | None = Form(default=None, max_length=100),
+    issuer: str | None = Form(default=None, max_length=150),
+    cost: float | None = Form(default=None, ge=0),
+    notes: str | None = Form(default=None, max_length=500),
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ) -> Document:
@@ -78,8 +91,17 @@ def upload_vehicle_document(
     if document_type is not None:
         document_type = document_type.strip() or None
 
+    metadata = {
+        "start_date": start_date.isoformat() if start_date else None,
+        "expiry_date": expiry_date.isoformat() if expiry_date else None,
+        "document_number": document_number.strip() if document_number else None,
+        "issuer": issuer.strip() if issuer else None,
+        "cost": cost,
+        "notes": notes.strip() if notes else None,
+    }
+
     try:
-        document = upload_document(db, vehicle, file, document_type)
+        document = upload_document(db, vehicle, file, document_type, metadata=metadata)
         if should_process_invoice(document.document_type):
             background_tasks.add_task(
                 process_document_in_background,
@@ -131,6 +153,58 @@ def get_vehicle_documents(
         .offset(skip)
         .limit(limit)
         .all()
+    )
+
+
+@router.get("/overview", response_model=DocumentOverviewResponse)
+def get_vehicle_documents_overview(
+    vehicle_id: int,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+) -> dict:
+    vehicle = (
+        db.query(Vehicle)
+        .filter(
+            Vehicle.id == vehicle_id,
+            Vehicle.user_id == current_user.id,
+        )
+        .first()
+    )
+    if vehicle is None:
+        raise HTTPException(status_code=404, detail="Vehicle not found")
+
+    documents = (
+        db.query(Document)
+        .filter(Document.vehicle_id == vehicle_id)
+        .order_by(Document.uploaded_at.desc(), Document.id.desc())
+        .all()
+    )
+    return build_document_overview(vehicle, documents)
+
+
+@download_router.patch("/{document_id}/metadata", response_model=DocumentResponse)
+def patch_document_metadata(
+    document_id: int,
+    payload: DocumentMetadataUpdate,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+) -> Document:
+    document = (
+        db.query(Document)
+        .join(Vehicle, Document.vehicle_id == Vehicle.id)
+        .filter(
+            Document.id == document_id,
+            Vehicle.user_id == current_user.id,
+        )
+        .first()
+    )
+    if document is None:
+        raise HTTPException(status_code=404, detail="Document not found")
+
+    return update_document_metadata(
+        db,
+        document,
+        payload.model_dump(exclude_unset=True),
     )
 
 
