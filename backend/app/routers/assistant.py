@@ -11,6 +11,7 @@ from app.schemas.assistant import AssistantResponse, VehicleQuestion
 from app.services.rag.dependencies import get_rag_service
 from app.services.rag.errors import RAGError
 from app.services.rag.rag_service import RAGService
+from app.services.rag.vehicle_context import build_vehicle_context
 
 logger = logging.getLogger(__name__)
 
@@ -44,16 +45,12 @@ def ask_vehicle_question(
             detail="Vehicle not found",
         )
 
-    vehicle_context = {
-        "id": vehicle.id,
-        "manufacturer": vehicle.manufacturer,
-        "model": vehicle.model,
-        "year": vehicle.year,
-        "fuel_type": vehicle.fuel_type,
-        "current_odometer": vehicle.current_odometer,
-        "engine": request.engine,
-        "market": request.market,
-    }
+    vehicle_context = build_vehicle_context(
+        db,
+        vehicle,
+        engine=request.engine,
+        market=request.market,
+    )
 
     try:
         return AssistantResponse.model_validate(

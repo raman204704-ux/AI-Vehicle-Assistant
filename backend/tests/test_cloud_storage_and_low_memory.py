@@ -13,7 +13,7 @@ from sqlalchemy.pool import StaticPool
 
 from app.core.config import settings
 from app.database.connection import Base
-from app.models import Document, Expense, User, Vehicle
+from app.models import Document, Expense, MaintenanceReminder, User, Vehicle
 from app.schemas.service_history import ServiceRecordCreate, ServiceRecordUpdate
 from app.services import document_service
 from app.services.invoice_text_extractor import (
@@ -21,6 +21,7 @@ from app.services.invoice_text_extractor import (
     extract_pdf_text,
 )
 from app.services.rag.rag_service import RAGService
+from app.services.rag.vehicle_context import build_vehicle_context
 from app.services.service_history_service import (
     create_service_record,
     update_service_record,
@@ -236,3 +237,44 @@ class ServiceAndDocumentExpenseOverviewTests(unittest.TestCase):
         self.assertEqual(overview["registration"]["status"], "missing")
         self.assertEqual(overview["total_document_cost"], 12650.0)
         self.assertEqual(self.db.query(Expense).count(), 2)
+
+    def test_build_vehicle_context_includes_odometer_services_reminders_and_docs(self) -> None:
+        create_service_record(
+            self.db,
+            self.vehicle.id,
+            ServiceRecordCreate(
+                service_date=date(2026, 11, 1),
+                odometer_reading=29500,
+                service_type="1st Service",
+                description="Oil and filter",
+                total_cost=2500.0,
+            ),
+        )
+        self.db.add(
+            MaintenanceReminder(
+                user_id=self.vehicle.user_id,
+                vehicle_id=self.vehicle.id,
+                title="40,000 km Major Service",
+                category="general_service",
+                due_odometer=40000,
+                status="active",
+            )
+        )
+        self.db.add(
+            Document(
+                vehicle_id=self.vehicle.id,
+                file_name="puc.pdf",
+                file_path="",
+                file_type="application/x-metadata",
+                document_type="emission_certificate",
+                processing_status="metadata_only",
+                extracted_data={"expiry_date": (date.today() + timedelta(days=90)).isoformat()},
+            )
+        )
+        self.db.commit()
+
+        ctx = build_vehicle_context(self.db, self.vehicle)
+        self.assertEqual(ctx["current_odometer"], 30000)
+        self.assertIn("1st Service at 29500.0 km", ctx["user_records_summary"])
+        self.assertIn("40,000 km Major Service", ctx["user_records_summary"])
+        self.assertIn("Pollution / PUC", ctx["user_records_summary"])

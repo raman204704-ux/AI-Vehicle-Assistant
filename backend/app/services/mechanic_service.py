@@ -11,6 +11,7 @@ from app.models.diagnostic_session import DiagnosticSession
 from app.models.vehicle import Vehicle
 from app.services.rag.errors import RAGConfigurationError, RAGProviderError
 from app.services.rag.rag_service import RAGService
+from app.services.rag.vehicle_context import build_vehicle_context
 
 logger = logging.getLogger(__name__)
 
@@ -293,7 +294,7 @@ class MechanicService:
             )
             rag_result = self.rag_service.ask(
                 question=diagnostic_question,
-                vehicle=self._vehicle_context(vehicle),
+                vehicle=build_vehicle_context(self.db, vehicle),
                 assistant_instructions=MECHANIC_INSTRUCTIONS,
                 search_query=self._build_search_query(history, question),
             )

@@ -481,6 +481,10 @@ class RAGService:
             )
             if part
         )
+        if vehicle.get("user_records_summary"):
+            vehicle_description = (
+                f"{vehicle_description}\n\n{vehicle['user_records_summary']}"
+            )
         if assistant_instructions:
             answer = self.answer_generator.generate_answer(
                 question=question,
