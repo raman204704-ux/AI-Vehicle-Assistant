@@ -35,7 +35,11 @@ class Settings(BaseSettings):
     rag_max_context_characters: int = Field(default=24000, gt=0)
     rag_cache_ttl_days: int = Field(default=30, gt=0)
     rag_max_cosine_distance: float = Field(default=0.65, gt=0, le=2)
+    low_memory_mode: bool = False
     ocr_lang: str = "en"
+    supabase_url: str | None = None
+    supabase_service_role_key: SecretStr | None = None
+    supabase_storage_bucket: str = "documents"
 
     model_config = SettingsConfigDict(
         env_file=".env",

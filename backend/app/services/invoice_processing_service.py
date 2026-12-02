@@ -10,7 +10,11 @@ from sqlalchemy.orm import Session
 from app.database.connection import SessionLocal
 from app.models.document import Document
 from app.schemas.invoice import InvoiceExtraction
-from app.services.document_service import UPLOAD_DIR
+from app.services.document_service import (
+    UPLOAD_DIR,
+    is_supabase_path,
+    open_local_document_path,
+)
 from app.services.invoice_database_service import save_invoice_to_database
 from app.services.invoice_ai_extractor import (
     InvoiceAIExtractionError,
@@ -95,7 +99,21 @@ def extract_document_text(
     file_path: str,
     file_type: str,
 ) -> DocumentTextExtraction:
+    if is_supabase_path(file_path):
+        try:
+            with open_local_document_path(file_path) as path:
+                return _extract_document_text_from_path(path, file_type)
+        except (FileNotFoundError, OSError, ValueError) as error:
+            raise InvoiceProcessingError("Document file does not exist") from error
+
     path = verify_private_file_path(file_path)
+    return _extract_document_text_from_path(path, file_type)
+
+
+def _extract_document_text_from_path(
+    path: Path,
+    file_type: str,
+) -> DocumentTextExtraction:
     confidence_scores: list[float] = []
     extraction_methods: set[str] = set()
     extracted_pages: list[str] = []

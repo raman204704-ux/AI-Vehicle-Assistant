@@ -27,7 +27,9 @@ from app.schemas.document import DocumentResponse
 from app.services.document_service import (
     UPLOAD_DIR,
     delete_document_file,
+    is_supabase_path,
     move_document_to_trash,
+    read_document_bytes,
     restore_document_from_trash,
     upload_document,
 )
@@ -153,6 +155,43 @@ def download_document(
     if document is None:
         raise HTTPException(status_code=404, detail="Document not found")
 
+    download_name = Path(document.file_name.replace("\\", "/")).name
+    download_name = "".join(
+        character
+        for character in download_name
+        if character >= " " and character != "\x7f"
+    ).strip()
+    if not download_name:
+        download_name = f"document-{document.id}"
+
+    response_headers = {
+        "Cache-Control": "private, no-store",
+        "X-Content-Type-Options": "nosniff",
+    }
+
+    if is_supabase_path(document.file_path):
+        try:
+            content = read_document_bytes(document.file_path)
+        except (FileNotFoundError, ValueError) as error:
+            raise HTTPException(
+                status_code=404,
+                detail="Document file not found",
+            ) from error
+        except OSError as error:
+            logger.exception("Supabase document download failed")
+            raise HTTPException(
+                status_code=status.HTTP_502_BAD_GATEWAY,
+                detail="Could not retrieve document from storage",
+            ) from error
+        return Response(
+            content=content,
+            media_type=document.file_type,
+            headers={
+                **response_headers,
+                "Content-Disposition": f'attachment; filename="{download_name}"',
+            },
+        )
+
     try:
         storage_directory = UPLOAD_DIR.resolve(strict=True)
         file_path = Path(document.file_path).resolve(strict=True)
@@ -165,23 +204,11 @@ def download_document(
     if file_path.parent != storage_directory or not file_path.is_file():
         raise HTTPException(status_code=404, detail="Document file not found")
 
-    download_name = Path(document.file_name.replace("\\", "/")).name
-    download_name = "".join(
-        character
-        for character in download_name
-        if character >= " " and character != "\x7f"
-    ).strip()
-    if not download_name:
-        download_name = f"document-{document.id}"
-
     return FileResponse(
         path=file_path,
         media_type=document.file_type,
         filename=download_name,
-        headers={
-            "Cache-Control": "private, no-store",
-            "X-Content-Type-Options": "nosniff",
-        },
+        headers=response_headers,
     )
 
 

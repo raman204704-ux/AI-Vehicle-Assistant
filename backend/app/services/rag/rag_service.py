@@ -361,6 +361,53 @@ class RAGService:
             return CITATION_VALIDATION_FALLBACK
         return answer
 
+    @staticmethod
+    def _lightweight_rank(
+        query: str,
+        documents: list[dict[str, Any]],
+        chunker: TextChunker,
+        top_k: int,
+    ) -> tuple[list[dict[str, Any]], int]:
+        """Rank chunked web-search documents using token overlap and source reliability without PyTorch models."""
+        query_tokens = {
+            token
+            for token in re.findall(r"[a-z0-9]+", query.casefold())
+            if len(token) > 1
+        }
+        retrieved_at = datetime.now(timezone.utc).isoformat()
+        candidates: list[dict[str, Any]] = []
+
+        for document in documents:
+            chunks = chunker.split_text(document["content"])
+            for chunk in chunks:
+                chunk_tokens = re.findall(r"[a-z0-9]+", chunk.casefold())
+                if query_tokens and chunk_tokens:
+                    overlap = sum(
+                        1 for token in query_tokens if token in chunk_tokens
+                    )
+                    relevance = overlap / len(query_tokens)
+                else:
+                    relevance = 0.0
+                priority = document.get("source_priority", 1)
+                reliability = (min(max(float(priority), 1.0), 5.0) - 1.0) / 4.0
+                combined_score = 0.8 * relevance + 0.2 * reliability
+                candidates.append(
+                    {
+                        "content": chunk,
+                        "metadata": {
+                            "source_url": document["url"],
+                            "source_title": document["title"],
+                            "source_type": document["source_type"],
+                            "source_priority": priority,
+                            "retrieved_at": retrieved_at,
+                        },
+                        "combined_score": combined_score,
+                    }
+                )
+
+        candidates.sort(key=lambda item: item["combined_score"], reverse=True)
+        return candidates[:top_k], len(candidates)
+
     def ask(
         self,
         question: str,
@@ -375,7 +422,6 @@ class RAGService:
             search_results,
             vehicle["manufacturer"],
         )
-        indexed_count = self._index_documents(documents, vehicle)
 
         retrieval_query = " ".join(
             part
@@ -390,16 +436,28 @@ class RAGService:
             )
             if part
         )
-        retrieved = self.retrieval.retrieve(
-            query=retrieval_query,
-            vehicle=vehicle,
-            limit=settings.rag_retrieval_limit,
-        )
-        reranked = self.reranker.rerank(
-            retrieval_query,
-            retrieved,
-            top_k=settings.rag_result_limit,
-        )
+
+        if settings.low_memory_mode:
+            indexed_count = 0
+            reranked, retrieved_count = self._lightweight_rank(
+                retrieval_query,
+                documents,
+                self.chunker,
+                top_k=settings.rag_result_limit,
+            )
+        else:
+            indexed_count = self._index_documents(documents, vehicle)
+            retrieved = self.retrieval.retrieve(
+                query=retrieval_query,
+                vehicle=vehicle,
+                limit=settings.rag_retrieval_limit,
+            )
+            retrieved_count = len(retrieved)
+            reranked = self.reranker.rerank(
+                retrieval_query,
+                retrieved,
+                top_k=settings.rag_result_limit,
+            )
         context, sources = self._build_answer_context(reranked)
         vehicle_description = ", ".join(
             part
@@ -432,7 +490,7 @@ class RAGService:
             "question": question,
             "answer": answer,
             "sources": sources,
-            "documents_retrieved": len(retrieved),
+            "documents_retrieved": retrieved_count,
             "documents_indexed": indexed_count,
             "generated_at": datetime.now(timezone.utc),
         }
