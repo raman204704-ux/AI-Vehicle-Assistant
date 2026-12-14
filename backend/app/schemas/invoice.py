@@ -1,7 +1,22 @@
+import re
 from datetime import date
-from decimal import Decimal
+from decimal import Decimal, InvalidOperation
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, field_validator
+
+
+def _clean_decimal_input(value: object) -> object:
+    if isinstance(value, str):
+        stripped = value.strip()
+        if not stripped:
+            return None
+        match = re.search(r"-?\d[\d,]*(?:\.\d+)?", stripped)
+        if match:
+            try:
+                return Decimal(match.group(0).replace(",", ""))
+            except InvalidOperation:
+                return value
+    return value
 
 
 class InvoiceLineItem(BaseModel):
@@ -15,6 +30,11 @@ class InvoiceLineItem(BaseModel):
     unit_price: Decimal | None = Field(default=None, ge=0)
     amount: Decimal | None = Field(default=None, ge=0)
     category: str | None = Field(default=None, max_length=80)
+
+    @field_validator("quantity", "unit_price", "amount", mode="before")
+    @classmethod
+    def _parse_numeric(cls, value: object) -> object:
+        return _clean_decimal_input(value)
 
 
 class InvoiceExtraction(BaseModel):
@@ -35,3 +55,20 @@ class InvoiceExtraction(BaseModel):
     tax: Decimal | None = Field(default=None, ge=0)
     total_amount: Decimal | None = Field(default=None, ge=0)
     currency: str | None = Field(default=None, max_length=10)
+
+    @field_validator("odometer_reading", mode="before")
+    @classmethod
+    def _parse_odometer(cls, value: object) -> object:
+        if isinstance(value, str):
+            stripped = value.strip()
+            if not stripped:
+                return None
+            match = re.search(r"-?\d[\d,]*(?:\.\d+)?", stripped)
+            if match:
+                return int(float(match.group(0).replace(",", "")))
+        return value
+
+    @field_validator("subtotal", "tax", "total_amount", mode="before")
+    @classmethod
+    def _parse_totals(cls, value: object) -> object:
+        return _clean_decimal_input(value)
