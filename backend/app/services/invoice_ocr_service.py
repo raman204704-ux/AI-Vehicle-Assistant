@@ -79,6 +79,12 @@ def _run_cloud_ocr(image_path: Path) -> OCRResult:
         if settings.gemini_api_key is not None
         else ""
     )
+    ocr_space_key = (
+        settings.ocr_space_api_key.get_secret_value().strip()
+        if settings.ocr_space_api_key is not None
+        else ""
+    )
+
     if gemini_key:
         url = (
             f"https://generativelanguage.googleapis.com/v1beta/models/"
@@ -119,17 +125,14 @@ def _run_cloud_ocr(image_path: Path) -> OCRResult:
             text = "\n".join(
                 part.get("text", "") for part in parts if isinstance(part, dict)
             ).strip()
+            if text:
+                return {"text": text, "confidence_scores": [0.9]}
+            if not ocr_space_key:
+                raise InvoiceOCRError("Cloud Gemini OCR returned no text")
         except (httpx.HTTPError, KeyError, IndexError, TypeError, ValueError) as error:
-            raise InvoiceOCRError("Cloud Gemini OCR request failed") from error
-        if not text:
-            raise InvoiceOCRError("Cloud Gemini OCR returned no text")
-        return {"text": text, "confidence_scores": [0.9]}
+            if not ocr_space_key:
+                raise InvoiceOCRError("Cloud Gemini OCR request failed") from error
 
-    ocr_space_key = (
-        settings.ocr_space_api_key.get_secret_value().strip()
-        if settings.ocr_space_api_key is not None
-        else ""
-    )
     if ocr_space_key:
         try:
             response = httpx.post(
