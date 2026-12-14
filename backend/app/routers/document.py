@@ -93,15 +93,29 @@ def upload_vehicle_document(
         document_type = document_type.strip() or None
 
     metadata = {
-        "start_date": start_date.isoformat() if start_date else None,
-        "expiry_date": expiry_date.isoformat() if expiry_date else None,
-        "document_number": document_number.strip() if document_number else None,
-        "issuer": issuer.strip() if issuer else None,
-        "cost": cost,
-        "notes": notes.strip() if notes else None,
+        "start_date": start_date.isoformat() if isinstance(start_date, date) else None,
+        "expiry_date": expiry_date.isoformat() if isinstance(expiry_date, date) else None,
+        "document_number": (
+            document_number.strip()
+            if isinstance(document_number, str) and document_number.strip()
+            else None
+        ),
+        "issuer": (
+            issuer.strip() if isinstance(issuer, str) and issuer.strip() else None
+        ),
+        "cost": cost if isinstance(cost, (int, float)) else None,
+        "notes": notes.strip() if isinstance(notes, str) and notes.strip() else None,
     }
 
-    has_file = file is not None and bool(file.filename and file.filename.strip())
+    is_default_file_param = type(file).__name__ == "File"
+    has_file = (
+        file is not None
+        and not is_default_file_param
+        and (
+            not hasattr(file, "filename")
+            or bool(file.filename and str(file.filename).strip())
+        )
+    )
 
     try:
         if has_file and file is not None:

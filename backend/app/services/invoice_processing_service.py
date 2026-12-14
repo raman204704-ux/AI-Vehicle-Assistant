@@ -219,7 +219,6 @@ def process_document_in_background(document_id: int) -> None:
         file_path = document.file_path
         file_type = document.file_type
         document.processing_status = "processing"
-        document.extracted_data = None
         db.commit()
     except SQLAlchemyError:
         db.rollback()

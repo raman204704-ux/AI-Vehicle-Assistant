@@ -16,6 +16,7 @@ from app.database.connection import Base
 from app.models import Document, Expense, MaintenanceReminder, User, Vehicle
 from app.schemas.service_history import ServiceRecordCreate, ServiceRecordUpdate
 from app.services import document_service
+from app.services.invoice_ocr_service import InvoiceOCRError, extract_image_ocr
 from app.services.invoice_text_extractor import (
     InvoiceExtractionError,
     extract_pdf_text,
@@ -278,3 +279,53 @@ class ServiceAndDocumentExpenseOverviewTests(unittest.TestCase):
         self.assertIn("1st Service at 29500.0 km", ctx["user_records_summary"])
         self.assertIn("40,000 km Major Service", ctx["user_records_summary"])
         self.assertIn("Pollution / PUC", ctx["user_records_summary"])
+
+
+class LowMemoryCloudOCRTests(unittest.TestCase):
+    def test_low_memory_ocr_uses_gemini_or_ocr_space_without_paddleocr(self) -> None:
+        with tempfile.NamedTemporaryFile(suffix=".png", delete=False) as tmp:
+            tmp.write(b"\x89PNG\r\n\x1a\nfake")
+            tmp_path = Path(tmp.name)
+
+        try:
+            with (
+                patch.object(settings, "low_memory_mode", True),
+                patch.object(settings, "gemini_api_key", None),
+                patch.object(settings, "ocr_space_api_key", None),
+            ):
+                with self.assertRaises(InvoiceOCRError):
+                    extract_image_ocr(tmp_path)
+
+            gemini_resp = SimpleNamespace(
+                raise_for_status=lambda: None,
+                json=lambda: {
+                    "candidates": [
+                        {"content": {"parts": [{"text": "INVOICE TOTAL 2500"}]}}
+                    ]
+                },
+            )
+            with (
+                patch.object(settings, "low_memory_mode", True),
+                patch.object(settings, "gemini_api_key", SecretStr("gem-key")),
+                patch("app.services.invoice_ocr_service.httpx.post", return_value=gemini_resp),
+            ):
+                res = extract_image_ocr(tmp_path)
+                self.assertEqual(res["text"], "INVOICE TOTAL 2500")
+
+            ocr_space_resp = SimpleNamespace(
+                raise_for_status=lambda: None,
+                json=lambda: {
+                    "IsErroredOnProcessing": False,
+                    "ParsedResults": [{"ParsedText": "OIL CHANGE 1800"}],
+                },
+            )
+            with (
+                patch.object(settings, "low_memory_mode", True),
+                patch.object(settings, "gemini_api_key", None),
+                patch.object(settings, "ocr_space_api_key", SecretStr("ocr-key")),
+                patch("app.services.invoice_ocr_service.httpx.post", return_value=ocr_space_resp),
+            ):
+                res = extract_image_ocr(tmp_path)
+                self.assertEqual(res["text"], "OIL CHANGE 1800")
+        finally:
+            tmp_path.unlink(missing_ok=True)

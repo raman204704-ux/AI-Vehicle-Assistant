@@ -1,3 +1,4 @@
+import base64
 import json
 import math
 from collections.abc import Iterable, Mapping
@@ -7,6 +8,7 @@ from tempfile import TemporaryDirectory
 from threading import Lock
 from typing import Any, TypedDict
 
+import httpx
 import pymupdf
 
 from app.core.config import settings
@@ -66,7 +68,104 @@ def _as_list(value: object) -> list[object]:
     return []
 
 
+def _run_cloud_ocr(image_path: Path) -> OCRResult:
+    """Run lightweight API-based OCR when LOW_MEMORY_MODE=true to avoid loading PaddleOCR."""
+    image_bytes = image_path.read_bytes()
+    suffix = image_path.suffix.lower()
+    mime_type = "image/jpeg" if suffix in {".jpg", ".jpeg"} else "image/png"
+
+    gemini_key = (
+        settings.gemini_api_key.get_secret_value().strip()
+        if settings.gemini_api_key is not None
+        else ""
+    )
+    if gemini_key:
+        url = (
+            f"https://generativelanguage.googleapis.com/v1beta/models/"
+            f"{settings.gemini_ocr_model}:generateContent"
+        )
+        payload = {
+            "contents": [
+                {
+                    "parts": [
+                        {
+                            "text": (
+                                "Transcribe all visible text, numbers, dates, "
+                                "and line items from this vehicle invoice or "
+                                "receipt verbatim. Return plain text only."
+                            )
+                        },
+                        {
+                            "inline_data": {
+                                "mime_type": mime_type,
+                                "data": base64.b64encode(image_bytes).decode("ascii"),
+                            }
+                        },
+                    ]
+                }
+            ]
+        }
+        try:
+            response = httpx.post(
+                url,
+                headers={"x-goog-api-key": gemini_key},
+                json=payload,
+                timeout=45.0,
+            )
+            response.raise_for_status()
+            data = response.json()
+            candidates = data.get("candidates") or []
+            parts = candidates[0]["content"]["parts"] if candidates else []
+            text = "\n".join(
+                part.get("text", "") for part in parts if isinstance(part, dict)
+            ).strip()
+        except (httpx.HTTPError, KeyError, IndexError, TypeError, ValueError) as error:
+            raise InvoiceOCRError("Cloud Gemini OCR request failed") from error
+        if not text:
+            raise InvoiceOCRError("Cloud Gemini OCR returned no text")
+        return {"text": text, "confidence_scores": [0.9]}
+
+    ocr_space_key = (
+        settings.ocr_space_api_key.get_secret_value().strip()
+        if settings.ocr_space_api_key is not None
+        else ""
+    )
+    if ocr_space_key:
+        try:
+            response = httpx.post(
+                "https://api.ocr.space/parse/image",
+                headers={"apikey": ocr_space_key},
+                data={"OCREngine": "2", "language": "eng"},
+                files={"file": (image_path.name, image_bytes, mime_type)},
+                timeout=45.0,
+            )
+            response.raise_for_status()
+            data = response.json()
+            if data.get("IsErroredOnProcessing"):
+                raise InvoiceOCRError("Cloud OCR.space processing error")
+            parsed_results = data.get("ParsedResults") or []
+            text = "\n".join(
+                item.get("ParsedText", "")
+                for item in parsed_results
+                if isinstance(item, dict)
+            ).strip()
+        except InvoiceOCRError:
+            raise
+        except (httpx.HTTPError, KeyError, TypeError, ValueError) as error:
+            raise InvoiceOCRError("Cloud OCR.space request failed") from error
+        if not text:
+            raise InvoiceOCRError("Cloud OCR.space returned no text")
+        return {"text": text, "confidence_scores": [0.85]}
+
+    raise InvoiceOCRError(
+        "LOW_MEMORY_MODE is enabled: set GEMINI_API_KEY or OCR_SPACE_API_KEY for image OCR"
+    )
+
+
 def _run_ocr(image_path: Path) -> OCRResult:
+    if settings.low_memory_mode:
+        return _run_cloud_ocr(image_path)
+
     try:
         engine = get_ocr_engine(settings.ocr_lang)
         with OCR_LOCK:

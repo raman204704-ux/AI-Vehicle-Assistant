@@ -37,6 +37,9 @@ class Settings(BaseSettings):
     rag_max_cosine_distance: float = Field(default=0.65, gt=0, le=2)
     low_memory_mode: bool = False
     ocr_lang: str = "en"
+    ocr_space_api_key: SecretStr | None = None
+    gemini_api_key: SecretStr | None = None
+    gemini_ocr_model: str = "gemini-2.5-flash"
     supabase_url: str | None = None
     supabase_service_role_key: SecretStr | None = None
     supabase_storage_bucket: str = "documents"
