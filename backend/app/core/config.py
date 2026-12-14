@@ -39,7 +39,7 @@ class Settings(BaseSettings):
     ocr_lang: str = "en"
     ocr_space_api_key: SecretStr | None = None
     gemini_api_key: SecretStr | None = None
-    gemini_ocr_model: str = "gemini-2.5-flash"
+    gemini_ocr_model: str = "gemini-3.5-flash-lite"
     supabase_url: str | None = None
     supabase_service_role_key: SecretStr | None = None
     supabase_storage_bucket: str = "documents"
