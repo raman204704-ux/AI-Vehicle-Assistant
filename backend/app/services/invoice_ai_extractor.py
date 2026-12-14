@@ -20,9 +20,13 @@ Rules:
   or repair date. Never copy invoice_date into service_date. If only an invoice
   date is present, leave service_date null.
 - Convert identified dates to YYYY-MM-DD.
-- Identify the main vehicle maintenance activity as service_type, such as
-  Engine Oil Replacement, Brake Pad Replacement, General Servicing, Battery
-  Replacement, Tyre Replacement, or Engine Repair. If unclear, use null.
+- Identify the main vehicle maintenance activity as service_type: if the
+  invoice states a Service Type (such as "AC & Wheel Alignment Service" or
+  "Brake & Chain Maintenance"), preserve it concisely; otherwise classify it
+  into a clear label such as Engine Oil Replacement, Brake Pad Replacement,
+  Battery Replacement, Tyre Replacement, Engine Repair, or General Servicing
+  when multiple maintenance items are combined. Only use null if the document
+  contains no maintenance or service items at all.
 - Preserve the meaning of service descriptions and identify individual line
   items.
 - Return exactly one JSON object matching the requested structure.
