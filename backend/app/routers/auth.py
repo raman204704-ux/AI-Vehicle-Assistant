@@ -6,7 +6,12 @@ from app.core.dependencies import get_current_user
 from app.core.security import create_access_token
 from app.database.connection import get_db
 from app.models.user import User
-from app.schemas.auth import TokenResponse, UserRegister, UserResponse
+from app.schemas.auth import (
+    TokenResponse,
+    UserProfileUpdate,
+    UserRegister,
+    UserResponse,
+)
 from app.services.auth_service import authenticate_user, register_user
 
 router = APIRouter(prefix="/auth", tags=["Authentication"])
@@ -47,4 +52,21 @@ def login(
 
 @router.get("/me", response_model=UserResponse)
 def get_profile(current_user: User = Depends(get_current_user)) -> User:
+    return current_user
+
+
+@router.patch("/me", response_model=UserResponse)
+def update_profile(
+    payload: UserProfileUpdate,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+) -> User:
+    cleaned_phone = (
+        payload.phone_number.strip()
+        if payload.phone_number and payload.phone_number.strip()
+        else None
+    )
+    current_user.phone_number = cleaned_phone
+    db.commit()
+    db.refresh(current_user)
     return current_user

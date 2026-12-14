@@ -6,6 +6,7 @@ const TOKEN_KEY = "motorly_access_token";
 export interface User {
   id: number;
   email: string;
+  phone_number?: string | null;
   is_active: boolean;
 }
 

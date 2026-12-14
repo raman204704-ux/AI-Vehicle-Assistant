@@ -40,6 +40,16 @@ class Settings(BaseSettings):
     ocr_space_api_key: SecretStr | None = None
     gemini_api_key: SecretStr | None = None
     gemini_ocr_model: str = "gemini-3.5-flash-lite"
+    resend_api_key: SecretStr | None = None
+    smtp_host: str | None = None
+    smtp_port: int = 587
+    smtp_user: str | None = None
+    smtp_password: SecretStr | None = None
+    alert_from_email: str | None = None
+    twilio_account_sid: str | None = None
+    twilio_auth_token: SecretStr | None = None
+    twilio_whatsapp_from: str | None = None
+    cron_secret: SecretStr | None = None
     supabase_url: str | None = None
     supabase_service_role_key: SecretStr | None = None
     supabase_storage_bucket: str = "documents"

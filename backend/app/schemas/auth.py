@@ -14,9 +14,14 @@ class UserLogin(BaseModel):
 class UserResponse(BaseModel):
     id: int
     email: EmailStr
+    phone_number: str | None = None
     is_active: bool
 
     model_config = ConfigDict(from_attributes=True)
+
+
+class UserProfileUpdate(BaseModel):
+    phone_number: str | None = Field(default=None, max_length=30)
 
 
 class TokenResponse(BaseModel):

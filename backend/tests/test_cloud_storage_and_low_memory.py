@@ -16,6 +16,11 @@ from app.database.connection import Base
 from app.models import Document, Expense, MaintenanceReminder, User, Vehicle
 from app.schemas.service_history import ServiceRecordCreate, ServiceRecordUpdate
 from app.services import document_service
+from app.services.alert_service import (
+    dispatch_all_due_alerts,
+    send_email_alert,
+    send_whatsapp_alert,
+)
 from app.services.invoice_ocr_service import InvoiceOCRError, extract_image_ocr
 from app.services.invoice_text_extractor import (
     InvoiceExtractionError,
@@ -329,3 +334,98 @@ class LowMemoryCloudOCRTests(unittest.TestCase):
                 self.assertEqual(res["text"], "OIL CHANGE 1800")
         finally:
             tmp_path.unlink(missing_ok=True)
+
+
+class EmailAndWhatsAppAlertTests(unittest.TestCase):
+    def setUp(self) -> None:
+        self.engine = create_engine(
+            "sqlite://",
+            connect_args={"check_same_thread": False},
+            poolclass=StaticPool,
+        )
+        Base.metadata.create_all(self.engine)
+        self.db = Session(self.engine)
+        self.user = User(
+            email="alerts@example.com",
+            phone_number="+919876543210",
+            hashed_password="hash",
+        )
+        self.db.add(self.user)
+        self.db.flush()
+        self.vehicle = Vehicle(
+            user_id=self.user.id,
+            vehicle_name="Alert Bike",
+            manufacturer="Royal Enfield",
+            model="Classic 350",
+            year=2024,
+            fuel_type="petrol",
+            registration_number="DL04AL9999",
+            current_odometer=6000,
+        )
+        self.db.add(self.vehicle)
+        self.db.commit()
+
+    def tearDown(self) -> None:
+        self.db.close()
+        Base.metadata.drop_all(self.engine)
+        self.engine.dispose()
+
+    def test_send_email_and_whatsapp_alerts(self) -> None:
+        fake_resp = SimpleNamespace(raise_for_status=lambda: None)
+        with (
+            patch.object(settings, "resend_api_key", SecretStr("re_test")),
+            patch.object(settings, "twilio_account_sid", "AC123"),
+            patch.object(settings, "twilio_auth_token", SecretStr("tok")),
+            patch.object(settings, "twilio_whatsapp_from", "whatsapp:+14155238886"),
+            patch("app.services.alert_service.httpx.post", return_value=fake_resp) as post_mock,
+        ):
+            self.assertTrue(send_email_alert("alerts@example.com", "Test", "Body"))
+            self.assertTrue(send_whatsapp_alert("+919876543210", "Hello"))
+            self.assertEqual(post_mock.call_count, 2)
+
+    def test_dispatch_all_due_alerts_sends_reminder_and_doc_expiry_deduplicated(self) -> None:
+        today = date.today()
+        self.db.add(
+            MaintenanceReminder(
+                user_id=self.user.id,
+                vehicle_id=self.vehicle.id,
+                title="Chain Clean",
+                category="chain",
+                due_odometer=6100,
+                status="active",
+                is_enabled=True,
+            )
+        )
+        self.db.add(
+            Document(
+                vehicle_id=self.vehicle.id,
+                file_name="ins.pdf",
+                file_path="",
+                file_type="application/x-metadata",
+                document_type="insurance",
+                processing_status="metadata_only",
+                extracted_data={
+                    "expiry_date": (today + timedelta(days=10)).isoformat(),
+                    "document_number": "POL-EXP-1",
+                },
+            )
+        )
+        self.db.commit()
+
+        fake_resp = SimpleNamespace(raise_for_status=lambda: None)
+        with (
+            patch.object(settings, "resend_api_key", SecretStr("re_test")),
+            patch.object(settings, "twilio_account_sid", "AC123"),
+            patch.object(settings, "twilio_auth_token", SecretStr("tok")),
+            patch.object(settings, "twilio_whatsapp_from", "whatsapp:+14155238886"),
+            patch("app.services.alert_service.httpx.post", return_value=fake_resp),
+        ):
+            first = dispatch_all_due_alerts(self.db, today=today)
+            self.assertEqual(first["notifications_created"], 1)
+            self.assertEqual(first["document_alerts"], 1)
+            self.assertEqual(first["emails_sent"], 2)
+            self.assertEqual(first["whatsapps_sent"], 2)
+
+            second = dispatch_all_due_alerts(self.db, today=today)
+            self.assertEqual(second["notifications_created"], 0)
+            self.assertEqual(second["document_alerts"], 0)

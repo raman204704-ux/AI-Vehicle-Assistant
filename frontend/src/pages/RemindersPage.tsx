@@ -20,7 +20,9 @@ import {
   type AppNotification,
   type Reminder,
   type ReminderInput,
+  type User,
 } from "../api";
+import { useAuth } from "../auth/AuthContext";
 import { useVehicle } from "../components/AppShell";
 import {
   EmptyState,
@@ -82,9 +84,14 @@ function toReminderInput(form: ReminderFormState): ReminderInput {
 
 export function RemindersPage() {
   const { activeVehicle } = useVehicle();
+  const { user } = useAuth();
   const activeVehicleId = activeVehicle?.id;
   const [reminders, setReminders] = useState<Reminder[]>([]);
   const [notifications, setNotifications] = useState<AppNotification[]>([]);
+  const [phoneNumber, setPhoneNumber] = useState(user?.phone_number ?? "");
+  const [savingPhone, setSavingPhone] = useState(false);
+  const [testingAlert, setTestingAlert] = useState(false);
+  const [alertStatus, setAlertStatus] = useState("");
   const [loading, setLoading] = useState(false);
   const [creating, setCreating] = useState(false);
   const [editing, setEditing] = useState<Reminder | null>(null);
@@ -122,6 +129,62 @@ export function RemindersPage() {
   useEffect(() => {
     void loadData();
   }, [loadData]);
+
+  useEffect(() => {
+    setPhoneNumber(user?.phone_number ?? "");
+  }, [user?.phone_number]);
+
+  async function savePhoneNumber(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    setSavingPhone(true);
+    setAlertStatus("");
+    setError("");
+    try {
+      const updated = await api<User>("/auth/me", {
+        method: "PATCH",
+        body: JSON.stringify({ phone_number: phoneNumber.trim() || null }),
+      });
+      setPhoneNumber(updated.phone_number ?? "");
+      setAlertStatus(
+        updated.phone_number
+          ? `WhatsApp number saved (${updated.phone_number}).`
+          : "WhatsApp number cleared.",
+      );
+    } catch (reason) {
+      setError(
+        reason instanceof Error ? reason.message : "Could not save phone number",
+      );
+    } finally {
+      setSavingPhone(false);
+    }
+  }
+
+  async function sendTestAlert() {
+    setTestingAlert(true);
+    setAlertStatus("");
+    setError("");
+    try {
+      const res = await api<{ email_sent: boolean; whatsapp_sent: boolean }>(
+        "/reminders/test-alert",
+        { method: "POST" },
+      );
+      const channels = [
+        res.email_sent ? "Email" : null,
+        res.whatsapp_sent ? "WhatsApp" : null,
+      ].filter(Boolean);
+      setAlertStatus(
+        channels.length
+          ? `Test alert sent via: ${channels.join(" & ")}.`
+          : "No alert provider configured on the backend yet (add RESEND_API_KEY / SMTP or Twilio keys on Render).",
+      );
+    } catch (reason) {
+      setError(
+        reason instanceof Error ? reason.message : "Could not send test alert",
+      );
+    } finally {
+      setTestingAlert(false);
+    }
+  }
 
   function openCreate() {
     setForm(emptyReminder);
@@ -265,6 +328,48 @@ export function RemindersPage() {
         }
       />
       {error && <ErrorBanner message={error} onDismiss={() => setError("")} />}
+
+      <Panel
+        title="Email & WhatsApp alerts"
+        subtitle={`Email alerts go to ${user?.email ?? "your account email"}. Add your WhatsApp number (with country code) for Twilio WhatsApp alerts.`}
+        action={
+          <button
+            type="button"
+            className="button secondary"
+            disabled={testingAlert}
+            onClick={() => void sendTestAlert()}
+          >
+            {testingAlert ? "Sending..." : "Send test alert"}
+          </button>
+        }
+      >
+        <form
+          className="form-grid two"
+          style={{ alignItems: "end" }}
+          onSubmit={(e) => void savePhoneNumber(e)}
+        >
+          <label className="field">
+            <span>WhatsApp phone number</span>
+            <input
+              type="tel"
+              maxLength={30}
+              value={phoneNumber}
+              onChange={(event) => setPhoneNumber(event.target.value)}
+              placeholder="e.g. +919876543210"
+            />
+          </label>
+          <div className="form-actions" style={{ justifyContent: "flex-start" }}>
+            <button className="button primary" type="submit" disabled={savingPhone}>
+              {savingPhone ? "Saving..." : "Save WhatsApp number"}
+            </button>
+          </div>
+        </form>
+        {alertStatus && (
+          <p className="form-note" style={{ marginTop: "0.75rem" }}>
+            {alertStatus}
+          </p>
+        )}
+      </Panel>
 
       <section className="reminder-summary">
         <div>

@@ -1,6 +1,9 @@
-from fastapi import APIRouter, Depends, HTTPException, Query, status
+import hmac
+
+from fastapi import APIRouter, Depends, Header, HTTPException, Query, status
 from sqlalchemy.orm import Session
 
+from app.core.config import settings
 from app.core.dependencies import get_current_user
 from app.database.connection import get_db
 from app.models.notification import Notification
@@ -11,6 +14,7 @@ from app.schemas.reminder import (
     ReminderResponse,
     ReminderUpdate,
 )
+from app.services.alert_service import dispatch_all_due_alerts, send_user_alert
 from app.services.reminder_service import (
     ReminderInputError,
     ReminderNotFoundError,
@@ -195,3 +199,40 @@ def mark_notification_read(
     notification.is_read = True
     db.commit()
     return {"message": "Notification marked as read"}
+
+
+@router.post("/dispatch-alerts")
+def dispatch_alerts(
+    x_cron_secret: str | None = Header(default=None, alias="X-Cron-Secret"),
+    db: Session = Depends(get_db),
+) -> dict[str, int]:
+    configured = (
+        settings.cron_secret.get_secret_value().strip()
+        if settings.cron_secret is not None
+        else ""
+    )
+    if not configured:
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="CRON_SECRET is not configured",
+        )
+    if not x_cron_secret or not hmac.compare_digest(x_cron_secret, configured):
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Invalid cron secret",
+        )
+    return dispatch_all_due_alerts(db)
+
+
+@router.post("/test-alert")
+def send_test_alert(
+    current_user: User = Depends(get_current_user),
+) -> dict[str, bool]:
+    return send_user_alert(
+        current_user,
+        subject="[TEST] Motorly Maintenance Alert",
+        body=(
+            "This is a test alert from your AI Vehicle Maintenance Assistant. "
+            "Upcoming service reminders and expiring vehicle documents will be sent here."
+        ),
+    )
