@@ -343,6 +343,7 @@ class RAGService:
     def _validate_answer_citations(
         answer: str,
         sources: list[dict[str, str]],
+        require_citations: bool = True,
     ) -> str:
         if not sources:
             return answer
@@ -355,7 +356,7 @@ class RAGService:
                 if cleaned:
                     cited_ids.add(cleaned)
         invalid_ids = cited_ids - valid_ids
-        if not cited_ids or invalid_ids:
+        if invalid_ids or (require_citations and not cited_ids):
             logger.warning(
                 "RAG answer citations failed validation",
                 extra={
@@ -498,7 +499,14 @@ class RAGService:
                 context=context,
                 vehicle_context=vehicle_description,
             )
-        answer = self._validate_answer_citations(answer, sources)
+        require_citations = not bool(
+            assistant_instructions or vehicle.get("user_records_summary")
+        )
+        answer = self._validate_answer_citations(
+            answer,
+            sources,
+            require_citations=require_citations,
+        )
 
         return {
             "question": question,
