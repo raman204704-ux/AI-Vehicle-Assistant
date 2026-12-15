@@ -18,9 +18,14 @@ logger = logging.getLogger(__name__)
 
 
 def _format_whatsapp_number(phone: str) -> str:
-    cleaned = phone.strip()
+    cleaned = phone.strip().replace(" ", "").replace("-", "")
     if cleaned.startswith("whatsapp:"):
-        return cleaned
+        number = cleaned[len("whatsapp:") :]
+        if number and not number.startswith("+"):
+            number = f"+{number}"
+        return f"whatsapp:{number}"
+    if not cleaned.startswith("+"):
+        cleaned = f"+{cleaned}"
     return f"whatsapp:{cleaned}"
 
 
@@ -49,6 +54,13 @@ def send_email_alert(to_email: str, subject: str, body: str) -> bool:
             )
             response.raise_for_status()
             return True
+        except httpx.HTTPStatusError as exc:
+            logger.error(
+                "Resend email alert failed (%s): %s",
+                exc.response.status_code,
+                exc.response.text,
+            )
+            return False
         except httpx.HTTPError:
             logger.exception("Resend email alert failed")
             return False
@@ -102,6 +114,13 @@ def send_whatsapp_alert(to_phone: str, message: str) -> bool:
         )
         response.raise_for_status()
         return True
+    except httpx.HTTPStatusError as exc:
+        logger.error(
+            "Twilio WhatsApp alert failed (%s): %s",
+            exc.response.status_code,
+            exc.response.text,
+        )
+        return False
     except httpx.HTTPError:
         logger.exception("Twilio WhatsApp alert failed")
         return False
