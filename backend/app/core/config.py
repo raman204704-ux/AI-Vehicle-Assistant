@@ -41,6 +41,7 @@ class Settings(BaseSettings):
     gemini_api_key: SecretStr | None = None
     gemini_ocr_model: str = "gemini-3.5-flash-lite"
     resend_api_key: SecretStr | None = None
+    brevo_api_key: SecretStr | None = None
     smtp_host: str | None = None
     smtp_port: int = 587
     smtp_user: str | None = None

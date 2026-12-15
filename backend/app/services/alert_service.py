@@ -3,6 +3,7 @@ import logging
 import smtplib
 from datetime import date
 from email.message import EmailMessage
+from email.utils import parseaddr
 
 import httpx
 from sqlalchemy.orm import Session
@@ -31,13 +32,55 @@ def _format_whatsapp_number(phone: str) -> str:
 
 
 def send_email_alert(to_email: str, subject: str, body: str) -> bool:
-    """Send an email alert via Resend API or SMTP. Returns True if sent."""
+    """Send an email alert via Brevo, Resend API, or SMTP. Returns True if sent."""
+    brevo_key = (
+        settings.brevo_api_key.get_secret_value().strip()
+        if settings.brevo_api_key is not None
+        else ""
+    )
     resend_key = (
         settings.resend_api_key.get_secret_value().strip()
         if settings.resend_api_key is not None
         else ""
     )
     from_email = (settings.alert_from_email or settings.smtp_user or "").strip()
+
+    if brevo_key:
+        parsed_name, parsed_email = parseaddr(from_email)
+        sender_email = (parsed_email or from_email).strip()
+        if not sender_email:
+            logger.error("Brevo email alert requires ALERT_FROM_EMAIL or SMTP_USER")
+            return False
+        try:
+            response = httpx.post(
+                "https://api.brevo.com/v3/smtp/email",
+                headers={
+                    "api-key": brevo_key,
+                    "accept": "application/json",
+                },
+                json={
+                    "sender": {
+                        "name": parsed_name or "Motorly Alerts",
+                        "email": sender_email,
+                    },
+                    "to": [{"email": to_email}],
+                    "subject": subject,
+                    "textContent": body,
+                },
+                timeout=15.0,
+            )
+            response.raise_for_status()
+            return True
+        except httpx.HTTPStatusError as exc:
+            logger.error(
+                "Brevo email alert failed (%s): %s",
+                exc.response.status_code,
+                exc.response.text,
+            )
+            return False
+        except httpx.HTTPError:
+            logger.exception("Brevo email alert failed")
+            return False
 
     if resend_key:
         sender = from_email or "Motorly Alerts <onboarding@resend.dev>"
