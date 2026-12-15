@@ -1,3 +1,4 @@
+import json
 import logging
 import smtplib
 from datetime import date
@@ -101,15 +102,22 @@ def send_whatsapp_alert(to_phone: str, message: str) -> bool:
     if not (sid and token and from_num and to_phone and to_phone.strip()):
         return False
 
+    payload: dict[str, str] = {
+        "From": _format_whatsapp_number(from_num),
+        "To": _format_whatsapp_number(to_phone),
+    }
+    content_sid = (settings.twilio_whatsapp_content_sid or "").strip()
+    if content_sid:
+        payload["ContentSid"] = content_sid
+        payload["ContentVariables"] = json.dumps({"1": message, "2": "Motorly"})
+    else:
+        payload["Body"] = message
+
     try:
         response = httpx.post(
             f"https://api.twilio.com/2010-04-01/Accounts/{sid}/Messages.json",
             auth=(sid, token),
-            data={
-                "From": _format_whatsapp_number(from_num),
-                "To": _format_whatsapp_number(to_phone),
-                "Body": message,
-            },
+            data=payload,
             timeout=15.0,
         )
         response.raise_for_status()
