@@ -6,6 +6,11 @@ import { AppShell } from "./components/AppShell";
 import { LoadingState } from "./components/Shared";
 import { ToastProvider } from "./components/Toast";
 
+const AdminPage = lazy(() =>
+  import("./pages/AdminPage").then(({ AdminPage }) => ({
+    default: AdminPage,
+  })),
+);
 const AssistantPage = lazy(() =>
   import("./pages/AssistantPage").then(({ AssistantPage }) => ({
     default: AssistantPage,
@@ -62,6 +67,13 @@ function PublicRoute() {
   return user ? <Navigate to="/" replace /> : <LoginPage />;
 }
 
+function AdminRoute() {
+  const { user, loading } = useAuth();
+  if (loading) return <LoadingState label="Preparing your workspace..." />;
+  if (!user) return <Navigate to="/login" replace />;
+  return user.is_admin ? <AdminPage /> : <Navigate to="/" replace />;
+}
+
 export default function App() {
   return (
     <BrowserRouter>
@@ -81,6 +93,7 @@ export default function App() {
                   <Route path="/mechanic" element={<MechanicPage />} />
                   <Route path="/reminders" element={<RemindersPage />} />
                   <Route path="/documents" element={<DocumentsPage />} />
+                  <Route path="/admin" element={<AdminRoute />} />
                 </Route>
               </Route>
               <Route path="*" element={<Navigate to="/" replace />} />

@@ -16,6 +16,7 @@ class UserResponse(BaseModel):
     email: EmailStr
     phone_number: str | None = None
     is_active: bool
+    is_admin: bool = False
 
     model_config = ConfigDict(from_attributes=True)
 

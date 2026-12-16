@@ -1,4 +1,4 @@
-from sqlalchemy import Boolean, Column, DateTime, Integer, String, true
+from sqlalchemy import Boolean, Column, DateTime, Integer, String, false, true
 from sqlalchemy.orm import relationship
 from sqlalchemy.sql import func
 
@@ -16,6 +16,12 @@ class User(Base):
         Boolean,
         default=True,
         server_default=true(),
+        nullable=False,
+    )
+    is_admin = Column(
+        Boolean,
+        default=False,
+        server_default=false(),
         nullable=False,
     )
     created_at = Column(DateTime(timezone=True), server_default=func.now())

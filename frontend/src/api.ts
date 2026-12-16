@@ -8,6 +8,90 @@ export interface User {
   email: string;
   phone_number?: string | null;
   is_active: boolean;
+  is_admin?: boolean;
+}
+
+export interface AdminStats {
+  total_users: number;
+  active_users: number;
+  admin_users: number;
+  total_vehicles: number;
+  total_service_records: number;
+  total_expenses: number;
+  total_documents: number;
+  failed_documents: number;
+  active_reminders: number;
+  unread_notifications: number;
+  total_maintenance_rules: number;
+  diagnostic_sessions: number;
+  integrations: {
+    brevo_email: boolean;
+    resend_email: boolean;
+    twilio_whatsapp: boolean;
+    gemini_ocr: boolean;
+    ocr_space: boolean;
+    groq_ai: boolean;
+    tavily_search: boolean;
+    supabase_storage: boolean;
+  };
+}
+
+export interface AdminUserSummary {
+  id: number;
+  email: string;
+  phone_number?: string | null;
+  is_active: boolean;
+  is_admin: boolean;
+  vehicle_count: number;
+  document_count: number;
+  created_at?: string | null;
+}
+
+export interface MaintenanceRuleRecord {
+  id: number;
+  maintenance_type: string;
+  service_type: string;
+  manufacturer?: string | null;
+  model?: string | null;
+  fuel_type?: string | null;
+  model_year_min?: number | null;
+  model_year_max?: number | null;
+  interval_km?: number | null;
+  interval_months?: number | null;
+  source_title: string;
+  source_url: string;
+  effective_date?: string | null;
+  verified_at: string;
+  is_active: boolean;
+  created_at?: string | null;
+}
+
+export interface MaintenanceRuleInput {
+  maintenance_type: string;
+  service_type: string;
+  manufacturer?: string | null;
+  model?: string | null;
+  fuel_type?: string | null;
+  model_year_min?: number | null;
+  model_year_max?: number | null;
+  interval_km?: number | null;
+  interval_months?: number | null;
+  source_title: string;
+  source_url: string;
+  effective_date?: string | null;
+  verified_at: string;
+  is_active: boolean;
+}
+
+export interface AdminDocumentIssue {
+  id: number;
+  vehicle_id: number;
+  vehicle_name: string;
+  user_email: string;
+  file_name: string;
+  document_type?: string | null;
+  processing_status: string;
+  uploaded_at?: string | null;
 }
 
 export interface Vehicle {

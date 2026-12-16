@@ -18,6 +18,7 @@ from sqlalchemy.exc import SQLAlchemyError
 from app.core.config import settings
 from app.database.connection import engine
 from app.routers import (
+    admin,
     analytics,
     assistant,
     auth,
@@ -185,6 +186,7 @@ app.include_router(analytics.router)
 app.include_router(assistant.router)
 app.include_router(mechanic.router)
 app.include_router(reminders.router)
+app.include_router(admin.router)
 
 
 @app.get("/")

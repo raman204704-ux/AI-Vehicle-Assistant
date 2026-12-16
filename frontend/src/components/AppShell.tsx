@@ -11,6 +11,7 @@ import {
   LogOut,
   Menu,
   ReceiptText,
+  ShieldCheck,
   Wrench,
   X,
 } from "lucide-react";
@@ -58,6 +59,7 @@ const routeTitles: Record<string, string> = {
   "/mechanic": "AI mechanic",
   "/reminders": "Reminders & alerts",
   "/documents": "Documents",
+  "/admin": "Admin console",
 };
 
 export function useVehicle() {
@@ -227,6 +229,18 @@ export function AppShell() {
                 )}
               </NavLink>
             ))}
+            {user?.is_admin && (
+              <NavLink
+                to="/admin"
+                className={({ isActive }) =>
+                  `nav-link ${isActive ? "active" : ""}`
+                }
+                onClick={() => setMobileOpen(false)}
+              >
+                <ShieldCheck size={18} strokeWidth={1.9} />
+                <span>Admin</span>
+              </NavLink>
+            )}
           </nav>
 
           <div className="sidebar-bottom">
