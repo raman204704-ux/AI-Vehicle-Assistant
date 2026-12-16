@@ -4,7 +4,9 @@ import {
   CalendarDays,
   CarFront,
   CircleCheck,
+  CircleHelp,
   Clock3,
+  FilePlus2,
   Gauge,
   ReceiptText,
   Wrench,
@@ -32,6 +34,7 @@ import {
 } from "../api";
 import { useVehicle } from "../components/AppShell";
 import {
+  DashboardSkeleton,
   EmptyState,
   ErrorBanner,
   formatAmount,
@@ -183,10 +186,25 @@ export function DashboardPage() {
         </Link>
       </section>
 
+      <section className="quick-actions-bar" aria-label="Quick actions">
+        <Link className="quick-action-chip" to="/service-history">
+          <Wrench size={15} /> Log service
+        </Link>
+        <Link className="quick-action-chip" to="/documents">
+          <FilePlus2 size={15} /> Upload document
+        </Link>
+        <Link className="quick-action-chip" to="/expenses">
+          <ReceiptText size={15} /> Add expense
+        </Link>
+        <Link className="quick-action-chip" to="/mechanic">
+          <CircleHelp size={15} /> Ask AI mechanic
+        </Link>
+      </section>
+
       {error && <ErrorBanner message={error} />}
 
       {loading ? (
-        <LoadingState label="Loading your vehicle overview..." />
+        <DashboardSkeleton />
       ) : (
         <>
           <section className="stat-grid">
@@ -196,6 +214,7 @@ export function DashboardPage() {
               detail={`${data?.summary.total_transactions ?? 0} transactions`}
               icon={ReceiptText}
               tone="green"
+              to="/expenses"
             />
             <StatCard
               label="Service records"
@@ -203,6 +222,7 @@ export function DashboardPage() {
               detail="Across this vehicle"
               icon={Wrench}
               tone="blue"
+              to="/service-history"
             />
             <StatCard
               label="Upcoming reminders"
@@ -210,6 +230,7 @@ export function DashboardPage() {
               detail="Date and mileage based"
               icon={CalendarDays}
               tone="orange"
+              to="/reminders"
             />
             <StatCard
               label="Unread notifications"
@@ -217,6 +238,7 @@ export function DashboardPage() {
               detail="Across your garage"
               icon={BellRing}
               tone="purple"
+              to="/reminders"
             />
           </section>
 
@@ -293,7 +315,7 @@ export function DashboardPage() {
               {upcomingReminders.length ? (
                 <div className="mini-list">
                   {upcomingReminders.map((reminder) => (
-                    <div className="mini-reminder" key={reminder.id}>
+                    <Link className="mini-reminder" key={reminder.id} to="/reminders">
                       <span className="mini-reminder-icon">
                         <Wrench size={17} />
                       </span>
@@ -306,7 +328,7 @@ export function DashboardPage() {
                         </small>
                       </span>
                       <span className="mini-arrow">›</span>
-                    </div>
+                    </Link>
                   ))}
                 </div>
               ) : (

@@ -1,4 +1,4 @@
-import { ArrowRight, Gauge, ShieldCheck, Sparkles } from "lucide-react";
+import { ArrowRight, Eye, EyeOff, Gauge, ShieldCheck, Sparkles } from "lucide-react";
 import { useState, type FormEvent } from "react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
 
@@ -12,6 +12,7 @@ export function LoginPage() {
   const isRegister = pathname === "/register";
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
+  const [showPassword, setShowPassword] = useState(false);
   const [error, setError] = useState("");
   const [submitting, setSubmitting] = useState(false);
 
@@ -98,16 +99,26 @@ export function LoginPage() {
             </label>
             <label className="field">
               <span>Password</span>
-              <input
-                autoComplete={isRegister ? "new-password" : "current-password"}
-                type="password"
-                value={password}
-                onChange={(event) => setPassword(event.target.value)}
-                placeholder={isRegister ? "At least 8 characters" : "Enter your password"}
-                minLength={isRegister ? 8 : undefined}
-                maxLength={128}
-                required
-              />
+              <div className="password-input-wrap">
+                <input
+                  autoComplete={isRegister ? "new-password" : "current-password"}
+                  type={showPassword ? "text" : "password"}
+                  value={password}
+                  onChange={(event) => setPassword(event.target.value)}
+                  placeholder={isRegister ? "At least 8 characters" : "Enter your password"}
+                  minLength={isRegister ? 8 : undefined}
+                  maxLength={128}
+                  required
+                />
+                <button
+                  type="button"
+                  className="icon-button subtle password-toggle"
+                  onClick={() => setShowPassword((prev) => !prev)}
+                  aria-label={showPassword ? "Hide password" : "Show password"}
+                >
+                  {showPassword ? <EyeOff size={17} /> : <Eye size={17} />}
+                </button>
+              </div>
             </label>
             <button className="button primary wide" disabled={submitting}>
               {submitting

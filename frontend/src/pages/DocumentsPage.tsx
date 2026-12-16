@@ -9,7 +9,7 @@ import {
   Trash2,
   X,
 } from "lucide-react";
-import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 
 import {
   api,
@@ -20,16 +20,19 @@ import {
 } from "../api";
 import { useVehicle } from "../components/AppShell";
 import {
+  CardListSkeleton,
+  ConfirmModal,
   EmptyState,
   ErrorBanner,
   formatAmount,
   formatDate,
-  LoadingState,
   Modal,
   PageHeader,
   Panel,
+  SearchFilterBar,
   StatusBadge,
 } from "../components/Shared";
+import { useToast } from "../components/Toast";
 
 function formatBytes(bytes: number | null): string {
   if (bytes === null) return "Size not available";
@@ -44,6 +47,7 @@ function safeDownloadName(name: string): string {
 
 export function DocumentsPage() {
   const { activeVehicle } = useVehicle();
+  const toast = useToast();
   const [documents, setDocuments] = useState<DocumentRecord[]>([]);
   const [overview, setOverview] = useState<DocumentOverview | null>(null);
   const [documentType, setDocumentType] = useState("");
@@ -57,6 +61,8 @@ export function DocumentsPage() {
   const [loading, setLoading] = useState(false);
   const [uploading, setUploading] = useState(false);
   const [editingDoc, setEditingDoc] = useState<DocumentRecord | null>(null);
+  const [deletingDoc, setDeletingDoc] = useState<DocumentRecord | null>(null);
+  const [deletingBusy, setDeletingBusy] = useState(false);
   const [savingMeta, setSavingMeta] = useState(false);
   const [editType, setEditType] = useState("");
   const [editStartDate, setEditStartDate] = useState("");
@@ -65,8 +71,34 @@ export function DocumentsPage() {
   const [editIssuer, setEditIssuer] = useState("");
   const [editCost, setEditCost] = useState("");
   const [editNotes, setEditNotes] = useState("");
+  const [searchQuery, setSearchQuery] = useState("");
+  const [typeFilter, setTypeFilter] = useState("all");
   const [error, setError] = useState("");
   const fileInput = useRef<HTMLInputElement>(null);
+
+  const filteredDocuments = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
+    return documents.filter((doc) => {
+      if (typeFilter !== "all" && (doc.document_type ?? "") !== typeFilter) {
+        return false;
+      }
+      if (!q) return true;
+      const docNum =
+        typeof doc.extracted_data?.document_number === "string"
+          ? doc.extracted_data.document_number
+          : "";
+      const docIssuer =
+        typeof doc.extracted_data?.issuer === "string"
+          ? doc.extracted_data.issuer
+          : "";
+      return (
+        doc.file_name.toLowerCase().includes(q) ||
+        (doc.document_type ?? "").toLowerCase().includes(q) ||
+        docNum.toLowerCase().includes(q) ||
+        docIssuer.toLowerCase().includes(q)
+      );
+    });
+  }, [documents, searchQuery, typeFilter]);
 
   const loadDocuments = useCallback(async () => {
     const vehicleId = activeVehicle?.id;
@@ -139,6 +171,7 @@ export function DocumentsPage() {
       setCost("");
       setNotes("");
       if (fileInput.current) fileInput.current.value = "";
+      toast.success(file ? `Uploaded ${file.name}.` : "Saved document details.");
       await loadDocuments();
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : "Could not upload file");
@@ -182,6 +215,7 @@ export function DocumentsPage() {
         }),
       });
       setEditingDoc(null);
+      toast.success("Updated document details.");
       await loadDocuments();
     } catch (reason) {
       setError(
@@ -209,14 +243,19 @@ export function DocumentsPage() {
     }
   }
 
-  async function deleteDocument(document: DocumentRecord) {
-    if (!window.confirm(`Delete “${document.file_name}”?`)) return;
+  async function confirmDeleteDocument() {
+    if (!deletingDoc) return;
+    setDeletingBusy(true);
     setError("");
     try {
-      await api<void>(`/documents/${document.id}`, { method: "DELETE" });
+      await api<void>(`/documents/${deletingDoc.id}`, { method: "DELETE" });
+      toast.success(`Deleted ${deletingDoc.file_name}.`);
+      setDeletingDoc(null);
       await loadDocuments();
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : "Could not delete document");
+    } finally {
+      setDeletingBusy(false);
     }
   }
 
@@ -437,10 +476,29 @@ export function DocumentsPage() {
           }
         >
           {loading ? (
-            <LoadingState label="Loading your documents..." />
+            <CardListSkeleton rows={3} />
           ) : documents.length ? (
-            <div className="document-list">
-              {documents.map((document) => {
+            <>
+              <SearchFilterBar
+                query={searchQuery}
+                onQueryChange={setSearchQuery}
+                placeholder="Search file, number, or issuer..."
+                filterValue={typeFilter}
+                onFilterChange={setTypeFilter}
+                filterLabel="Filter by document type"
+                filterOptions={[
+                  { value: "all", label: "All types" },
+                  { value: "invoice", label: "Invoice" },
+                  { value: "registration", label: "Registration" },
+                  { value: "pollution", label: "Pollution / PUC" },
+                  { value: "insurance", label: "Insurance" },
+                  { value: "warranty", label: "Warranty" },
+                ]}
+                resultCount={`${filteredDocuments.length} of ${documents.length}`}
+              />
+              {filteredDocuments.length ? (
+                <div className="document-list">
+                  {filteredDocuments.map((document) => {
                 const isImage = document.file_type.startsWith("image/");
                 return (
                   <article className="document-row" key={document.id}>
@@ -491,7 +549,7 @@ export function DocumentsPage() {
                       <button
                         className="icon-button danger-hover"
                         aria-label={`Delete ${document.file_name}`}
-                        onClick={() => void deleteDocument(document)}
+                        onClick={() => setDeletingDoc(document)}
                       >
                         <Trash2 size={16} />
                       </button>
@@ -499,7 +557,26 @@ export function DocumentsPage() {
                   </article>
                 );
               })}
-            </div>
+                </div>
+              ) : (
+                <EmptyState
+                  icon={FileText}
+                  title="No matching documents"
+                  description="Try clearing your search or type filter."
+                  action={
+                    <button
+                      className="button secondary"
+                      onClick={() => {
+                        setSearchQuery("");
+                        setTypeFilter("all");
+                      }}
+                    >
+                      Reset filters
+                    </button>
+                  }
+                />
+              )}
+            </>
           ) : (
             <EmptyState
               icon={FileText}
@@ -606,6 +683,17 @@ export function DocumentsPage() {
             </div>
           </form>
         </Modal>
+      )}
+
+      {deletingDoc && (
+        <ConfirmModal
+          title={`Delete ${deletingDoc.file_name}?`}
+          message="This will permanently remove this document and any linked document metadata."
+          confirmLabel="Delete document"
+          busy={deletingBusy}
+          onConfirm={() => void confirmDeleteDocument()}
+          onCancel={() => setDeletingDoc(null)}
+        />
       )}
     </div>
   );

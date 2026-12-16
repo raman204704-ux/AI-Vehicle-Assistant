@@ -7,7 +7,7 @@ import {
   Wrench,
   X,
 } from "lucide-react";
-import { useEffect, useState, type FormEvent } from "react";
+import { useEffect, useMemo, useState, type FormEvent } from "react";
 
 import {
   api,
@@ -16,16 +16,19 @@ import {
 } from "../api";
 import { useVehicle } from "../components/AppShell";
 import {
+  CardListSkeleton,
+  ConfirmModal,
   EmptyState,
   ErrorBanner,
   formatAmount,
   formatDate,
-  LoadingState,
   Modal,
   PageHeader,
   Panel,
+  SearchFilterBar,
   StatusBadge,
 } from "../components/Shared";
+import { useToast } from "../components/Toast";
 
 const SERVICE_TYPE_PRESETS = [
   "1st Service",
@@ -76,13 +79,33 @@ function toInput(form: ServiceFormState): ServiceRecordInput {
 
 export function ServiceHistoryPage() {
   const { activeVehicle } = useVehicle();
+  const toast = useToast();
   const [records, setRecords] = useState<ServiceRecord[]>([]);
   const [loading, setLoading] = useState(false);
   const [editing, setEditing] = useState<ServiceRecord | null>(null);
+  const [deleting, setDeleting] = useState<ServiceRecord | null>(null);
+  const [deletingBusy, setDeletingBusy] = useState(false);
   const [formOpen, setFormOpen] = useState(false);
   const [form, setForm] = useState<ServiceFormState>(initialForm());
+  const [searchQuery, setSearchQuery] = useState("");
+  const [sourceFilter, setSourceFilter] = useState("all");
   const [error, setError] = useState("");
   const [saving, setSaving] = useState(false);
+
+  const filteredRecords = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
+    return records.filter((record) => {
+      if (sourceFilter !== "all" && record.source_type !== sourceFilter) {
+        return false;
+      }
+      if (!q) return true;
+      return (
+        record.service_type.toLowerCase().includes(q) ||
+        (record.workshop_name ?? "").toLowerCase().includes(q) ||
+        (record.description ?? "").toLowerCase().includes(q)
+      );
+    });
+  }, [records, searchQuery, sourceFilter]);
 
   async function loadRecords() {
     if (!activeVehicle) {
@@ -151,11 +174,13 @@ export function ServiceHistoryPage() {
           method: "PUT",
           body: JSON.stringify(body),
         });
+        toast.success(`Updated ${body.service_type}.`);
       } else {
         await api<ServiceRecord>(
           `/vehicles/${activeVehicle.id}/service-records`,
           { method: "POST", body: JSON.stringify(body) },
         );
+        toast.success(`Added ${body.service_type} to service history.`);
       }
       setFormOpen(false);
       await loadRecords();
@@ -168,16 +193,21 @@ export function ServiceHistoryPage() {
     }
   }
 
-  async function deleteRecord(record: ServiceRecord) {
-    if (!window.confirm(`Delete the ${record.service_type} record?`)) return;
+  async function confirmDeleteRecord() {
+    if (!deleting) return;
+    setDeletingBusy(true);
     setError("");
     try {
-      await api<void>(`/service-records/${record.id}`, { method: "DELETE" });
+      await api<void>(`/service-records/${deleting.id}`, { method: "DELETE" });
+      toast.success(`Deleted ${deleting.service_type}.`);
+      setDeleting(null);
       await loadRecords();
     } catch (reason) {
       setError(
         reason instanceof Error ? reason.message : "Could not delete service record",
       );
+    } finally {
+      setDeletingBusy(false);
     }
   }
 
@@ -208,36 +238,52 @@ export function ServiceHistoryPage() {
         }
       >
         {loading ? (
-          <LoadingState label="Loading your service timeline..." />
+          <CardListSkeleton rows={3} />
         ) : records.length ? (
-          <div className="table-scroll">
-            <table className="data-table wide-table">
-              <thead>
-                <tr>
-                  <th>Service</th>
-                  <th>Date</th>
-                  <th>Odometer</th>
-                  <th>Workshop</th>
-                  <th>Cost</th>
-                  <th>Source</th>
-                  <th aria-label="Actions" />
-                </tr>
-              </thead>
-              <tbody>
-                {records.map((record) => (
-                  <tr key={record.id}>
-                    <td>
-                      <strong>{record.service_type}</strong>
-                      {record.description && <small>{record.description}</small>}
-                    </td>
-                    <td>{formatDate(record.service_date)}</td>
-                    <td>{record.odometer_reading.toLocaleString()} km</td>
-                    <td>{record.workshop_name || "—"}</td>
-                    <td>{formatAmount(record.total_cost)}</td>
-                    <td>
-                      <StatusBadge status={record.source_type} />
-                    </td>
-                    <td>
+          <>
+            <SearchFilterBar
+              query={searchQuery}
+              onQueryChange={setSearchQuery}
+              placeholder="Search service, workshop, or notes..."
+              filterValue={sourceFilter}
+              onFilterChange={setSourceFilter}
+              filterLabel="Filter by source"
+              filterOptions={[
+                { value: "all", label: "All sources" },
+                { value: "manual", label: "Manual" },
+                { value: "document_extracted", label: "From invoice" },
+              ]}
+              resultCount={`${filteredRecords.length} of ${records.length}`}
+            />
+            {filteredRecords.length ? (
+              <div className="table-scroll">
+                <table className="data-table wide-table">
+                  <thead>
+                    <tr>
+                      <th>Service</th>
+                      <th>Date</th>
+                      <th>Odometer</th>
+                      <th>Workshop</th>
+                      <th>Cost</th>
+                      <th>Source</th>
+                      <th aria-label="Actions" />
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {filteredRecords.map((record) => (
+                      <tr key={record.id}>
+                        <td>
+                          <strong>{record.service_type}</strong>
+                          {record.description && <small>{record.description}</small>}
+                        </td>
+                        <td>{formatDate(record.service_date)}</td>
+                        <td>{record.odometer_reading.toLocaleString()} km</td>
+                        <td>{record.workshop_name || "—"}</td>
+                        <td>{formatAmount(record.total_cost)}</td>
+                        <td>
+                          <StatusBadge status={record.source_type} />
+                        </td>
+                        <td>
                       <div className="table-actions">
                         <button
                           className="icon-button"
@@ -249,7 +295,7 @@ export function ServiceHistoryPage() {
                         <button
                           className="icon-button danger-hover"
                           aria-label={`Delete ${record.service_type}`}
-                          onClick={() => void deleteRecord(record)}
+                          onClick={() => setDeleting(record)}
                         >
                           <Trash2 size={15} />
                         </button>
@@ -260,6 +306,25 @@ export function ServiceHistoryPage() {
               </tbody>
             </table>
           </div>
+            ) : (
+              <EmptyState
+                icon={Wrench}
+                title="No matching service records"
+                description="Try clearing your search or source filter."
+                action={
+                  <button
+                    className="button secondary"
+                    onClick={() => {
+                      setSearchQuery("");
+                      setSourceFilter("all");
+                    }}
+                  >
+                    Reset filters
+                  </button>
+                }
+              />
+            )}
+          </>
         ) : (
           <EmptyState
             icon={Wrench}
@@ -404,6 +469,17 @@ export function ServiceHistoryPage() {
             </div>
           </form>
         </Modal>
+      )}
+
+      {deleting && (
+        <ConfirmModal
+          title={`Delete ${deleting.service_type}?`}
+          message="This will remove this service record and any linked service expense."
+          confirmLabel="Delete record"
+          busy={deletingBusy}
+          onConfirm={() => void confirmDeleteRecord()}
+          onCancel={() => setDeleting(null)}
+        />
       )}
     </div>
   );

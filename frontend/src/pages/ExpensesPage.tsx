@@ -27,15 +27,17 @@ import {
 } from "../api";
 import { useVehicle } from "../components/AppShell";
 import {
+  DashboardSkeleton,
   EmptyState,
   ErrorBanner,
   formatAmount,
   formatDate,
-  LoadingState,
   PageHeader,
   Panel,
+  SearchFilterBar,
   StatCard,
 } from "../components/Shared";
+import { useToast } from "../components/Toast";
 
 interface ExpenseData {
   summary: ExpenseSummary;
@@ -51,6 +53,7 @@ const chartColors = ["#2f805c", "#e7a64a", "#627fd2", "#a57ac7", "#53a6a1", "#e4
 
 export function ExpensesPage() {
   const { activeVehicle } = useVehicle();
+  const toast = useToast();
   const [data, setData] = useState<ExpenseData | null>(null);
   const [vehicles, setVehicles] = useState<Vehicle[]>([]);
   const [loading, setLoading] = useState(false);
@@ -63,6 +66,8 @@ export function ExpensesPage() {
     new Date().toISOString().slice(0, 10),
   );
   const [description, setDescription] = useState("");
+  const [searchQuery, setSearchQuery] = useState("");
+  const [categoryFilter, setCategoryFilter] = useState("all");
 
   const loadExpenses = useCallback(async () => {
     if (!activeVehicle) {
@@ -142,6 +147,7 @@ export function ExpensesPage() {
       setAmount("");
       setDescription("");
       setFormOpen(false);
+      toast.success(`Logged ${formatAmount(parsedAmount)} under ${body.category}.`);
       await loadExpenses();
     } catch (reason: unknown) {
       setError(
@@ -172,6 +178,30 @@ export function ExpensesPage() {
       ? data.monthly.reduce((total, item) => total + item.total_amount, 0) /
         data.monthly.length
       : 0;
+
+  const expenseCategories = useMemo(() => {
+    const unique = Array.from(
+      new Set((data?.expenses ?? []).map((item) => item.category)),
+    ).sort();
+    return [
+      { value: "all", label: "All categories" },
+      ...unique.map((cat) => ({ value: cat, label: cat })),
+    ];
+  }, [data?.expenses]);
+
+  const filteredExpenses = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
+    return (data?.expenses ?? []).filter((item) => {
+      if (categoryFilter !== "all" && item.category !== categoryFilter) {
+        return false;
+      }
+      if (!q) return true;
+      return (
+        item.category.toLowerCase().includes(q) ||
+        (item.description ?? "").toLowerCase().includes(q)
+      );
+    });
+  }, [data?.expenses, searchQuery, categoryFilter]);
 
   if (!activeVehicle) {
     return (
@@ -275,7 +305,7 @@ export function ExpensesPage() {
       )}
 
       {loading ? (
-        <LoadingState label="Gathering your expense insights..." />
+        <DashboardSkeleton />
       ) : (
         <>
           <section className="stat-grid">
@@ -527,31 +557,60 @@ export function ExpensesPage() {
               title="Recorded expenses"
               subtitle="All logged expenses for this vehicle"
             >
-              <div className="table-wrap">
-                <table className="data-table">
-                  <thead>
-                    <tr>
-                      <th>Category</th>
-                      <th>Date</th>
-                      <th>Amount</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {data.expenses.map((expense) => (
-                      <tr key={expense.id}>
-                        <td>
-                          <strong>{expense.category}</strong>
-                          {expense.description && (
-                            <small>{expense.description}</small>
-                          )}
-                        </td>
-                        <td>{formatDate(expense.expense_date)}</td>
-                        <td>{formatAmount(expense.amount)}</td>
+              <SearchFilterBar
+                query={searchQuery}
+                onQueryChange={setSearchQuery}
+                placeholder="Search category or description..."
+                filterValue={categoryFilter}
+                onFilterChange={setCategoryFilter}
+                filterLabel="Filter by category"
+                filterOptions={expenseCategories}
+                resultCount={`${filteredExpenses.length} of ${data.expenses.length}`}
+              />
+              {filteredExpenses.length ? (
+                <div className="table-scroll">
+                  <table className="data-table">
+                    <thead>
+                      <tr>
+                        <th>Category</th>
+                        <th>Date</th>
+                        <th>Amount</th>
                       </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
+                    </thead>
+                    <tbody>
+                      {filteredExpenses.map((expense) => (
+                        <tr key={expense.id}>
+                          <td>
+                            <strong>{expense.category}</strong>
+                            {expense.description && (
+                              <small>{expense.description}</small>
+                            )}
+                          </td>
+                          <td>{formatDate(expense.expense_date)}</td>
+                          <td>{formatAmount(expense.amount)}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              ) : (
+                <EmptyState
+                  icon={CircleDollarSign}
+                  title="No matching expenses"
+                  description="Try clearing your search or category filter."
+                  action={
+                    <button
+                      className="button secondary"
+                      onClick={() => {
+                        setSearchQuery("");
+                        setCategoryFilter("all");
+                      }}
+                    >
+                      Reset filters
+                    </button>
+                  }
+                />
+              )}
             </Panel>
           ) : null}
 

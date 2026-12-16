@@ -144,6 +144,15 @@ export function AppShell() {
       );
   }, [reloadUnread, location.pathname]);
 
+  useEffect(() => {
+    if (!mobileOpen) return;
+    function onKeyDown(event: KeyboardEvent) {
+      if (event.key === "Escape") setMobileOpen(false);
+    }
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [mobileOpen]);
+
   const vehicleContext = useMemo(
     () => ({
       vehicles,
@@ -261,6 +270,12 @@ export function AppShell() {
               <strong>{currentTitle}</strong>
             </div>
             <div className="topbar-actions">
+              {activeVehicle && (
+                <span className="topbar-vehicle-meta" title="Active vehicle odometer">
+                  {activeVehicle.registration_number} ·{" "}
+                  {activeVehicle.current_odometer.toLocaleString()} km
+                </span>
+              )}
               <label className="vehicle-switcher">
                 <CarFront size={17} />
                 <select

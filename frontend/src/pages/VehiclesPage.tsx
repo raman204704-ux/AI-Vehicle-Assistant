@@ -12,12 +12,14 @@ import { useState, type FormEvent } from "react";
 import { api, type Vehicle, type VehicleInput } from "../api";
 import { useVehicle } from "../components/AppShell";
 import {
+  ConfirmModal,
   ErrorBanner,
   Modal,
   PageHeader,
   Panel,
   StatusBadge,
 } from "../components/Shared";
+import { useToast } from "../components/Toast";
 
 interface VehicleFormState {
   vehicle_name: string;
@@ -58,7 +60,10 @@ export function VehiclesPage() {
     setActiveVehicleId,
     reloadVehicles,
   } = useVehicle();
+  const toast = useToast();
   const [editing, setEditing] = useState<Vehicle | null>(null);
+  const [deleting, setDeleting] = useState<Vehicle | null>(null);
+  const [deletingBusy, setDeletingBusy] = useState(false);
   const [formOpen, setFormOpen] = useState(false);
   const [form, setForm] = useState<VehicleFormState>(emptyForm);
   const [error, setError] = useState("");
@@ -97,12 +102,14 @@ export function VehiclesPage() {
           method: "PUT",
           body: JSON.stringify(body),
         });
+        toast.success(`Updated ${body.vehicle_name}.`);
       } else {
         const created = await api<Vehicle>("/vehicles/", {
           method: "POST",
           body: JSON.stringify(body),
         });
         setActiveVehicleId(created.id);
+        toast.success(`Added ${created.vehicle_name} to your garage.`);
       }
       await reloadVehicles();
       setFormOpen(false);
@@ -113,20 +120,19 @@ export function VehiclesPage() {
     }
   }
 
-  async function deleteVehicle(vehicle: Vehicle) {
-    if (
-      !window.confirm(
-        `Delete ${vehicle.vehicle_name}? Its associated records may also be removed.`,
-      )
-    ) {
-      return;
-    }
+  async function confirmDeleteVehicle() {
+    if (!deleting) return;
+    setDeletingBusy(true);
     setError("");
     try {
-      await api<void>(`/vehicles/${vehicle.id}`, { method: "DELETE" });
+      await api<void>(`/vehicles/${deleting.id}`, { method: "DELETE" });
+      toast.success(`Removed ${deleting.vehicle_name}.`);
+      setDeleting(null);
       await reloadVehicles();
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : "Could not delete vehicle");
+    } finally {
+      setDeletingBusy(false);
     }
   }
 
@@ -179,7 +185,7 @@ export function VehiclesPage() {
                     </button>
                     <button
                       className="icon-button danger-hover"
-                      onClick={() => void deleteVehicle(vehicle)}
+                      onClick={() => setDeleting(vehicle)}
                       aria-label={`Delete ${vehicle.vehicle_name}`}
                     >
                       <Trash2 size={16} />
@@ -209,7 +215,10 @@ export function VehiclesPage() {
                 {!active && (
                   <button
                     className="button secondary wide"
-                    onClick={() => setActiveVehicleId(vehicle.id)}
+                    onClick={() => {
+                      setActiveVehicleId(vehicle.id);
+                      toast.info(`Switched active vehicle to ${vehicle.vehicle_name}.`);
+                    }}
                   >
                     Set as active vehicle <Check size={16} />
                   </button>
@@ -218,6 +227,17 @@ export function VehiclesPage() {
             );
           })}
         </section>
+      )}
+
+      {deleting && (
+        <ConfirmModal
+          title={`Delete ${deleting.vehicle_name}?`}
+          message="This will remove the vehicle and its associated service history, expenses, documents, and reminders."
+          confirmLabel="Delete vehicle"
+          busy={deletingBusy}
+          onConfirm={() => void confirmDeleteVehicle()}
+          onCancel={() => setDeleting(null)}
+        />
       )}
 
       {formOpen && (

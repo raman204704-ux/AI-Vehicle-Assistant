@@ -12,7 +12,7 @@ import {
   Wrench,
   X,
 } from "lucide-react";
-import { useCallback, useEffect, useState, type FormEvent } from "react";
+import { useCallback, useEffect, useMemo, useState, type FormEvent } from "react";
 
 import {
   api,
@@ -25,15 +25,18 @@ import {
 import { useAuth } from "../auth/AuthContext";
 import { useVehicle } from "../components/AppShell";
 import {
+  CardListSkeleton,
+  ConfirmModal,
   EmptyState,
   ErrorBanner,
   formatDate,
-  LoadingState,
   Modal,
   PageHeader,
   Panel,
+  SearchFilterBar,
   StatusBadge,
 } from "../components/Shared";
+import { useToast } from "../components/Toast";
 
 interface ReminderFormState {
   title: string;
@@ -85,6 +88,7 @@ function toReminderInput(form: ReminderFormState): ReminderInput {
 export function RemindersPage() {
   const { activeVehicle } = useVehicle();
   const { user } = useAuth();
+  const toast = useToast();
   const activeVehicleId = activeVehicle?.id;
   const [reminders, setReminders] = useState<Reminder[]>([]);
   const [notifications, setNotifications] = useState<AppNotification[]>([]);
@@ -95,6 +99,10 @@ export function RemindersPage() {
   const [loading, setLoading] = useState(false);
   const [creating, setCreating] = useState(false);
   const [editing, setEditing] = useState<Reminder | null>(null);
+  const [cancelling, setCancelling] = useState<Reminder | null>(null);
+  const [cancellingBusy, setCancellingBusy] = useState(false);
+  const [searchQuery, setSearchQuery] = useState("");
+  const [categoryFilter, setCategoryFilter] = useState("all");
   const [form, setForm] = useState<ReminderFormState>(emptyReminder);
   const [editForm, setEditForm] = useState<ReminderEditState | null>(null);
   const [error, setError] = useState("");
@@ -253,6 +261,7 @@ export function RemindersPage() {
       });
       setEditing(null);
       setEditForm(null);
+      toast.success(`Updated "${editForm.title.trim()}".`);
       await loadData();
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : "Could not update reminder");
@@ -267,6 +276,7 @@ export function RemindersPage() {
       await api<Reminder>(`/reminders/${reminder.id}/complete`, {
         method: "POST",
       });
+      toast.success(`Marked "${reminder.title}" complete.`);
       await loadData();
     } catch (reason) {
       setError(
@@ -275,14 +285,19 @@ export function RemindersPage() {
     }
   }
 
-  async function cancelReminder(reminder: Reminder) {
-    if (!window.confirm(`Cancel the “${reminder.title}” reminder?`)) return;
+  async function confirmCancelReminder() {
+    if (!cancelling) return;
+    setCancellingBusy(true);
     setError("");
     try {
-      await api<void>(`/reminders/${reminder.id}`, { method: "DELETE" });
+      await api<void>(`/reminders/${cancelling.id}`, { method: "DELETE" });
+      toast.success(`Cancelled "${cancelling.title}".`);
+      setCancelling(null);
       await loadData();
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : "Could not cancel reminder");
+    } finally {
+      setCancellingBusy(false);
     }
   }
 
@@ -304,6 +319,19 @@ export function RemindersPage() {
   const activeReminders = reminders.filter(
     (reminder) => reminder.status === "active",
   );
+  const filteredActiveReminders = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
+    return activeReminders.filter((reminder) => {
+      if (categoryFilter !== "all" && reminder.category !== categoryFilter) {
+        return false;
+      }
+      if (!q) return true;
+      return (
+        reminder.title.toLowerCase().includes(q) ||
+        (reminder.description ?? "").toLowerCase().includes(q)
+      );
+    });
+  }, [activeReminders, searchQuery, categoryFilter]);
   const pastReminders = reminders.filter(
     (reminder) => reminder.status !== "active",
   );
@@ -396,10 +424,28 @@ export function RemindersPage() {
           }
         >
           {loading ? (
-            <LoadingState label="Loading your schedule..." />
+            <CardListSkeleton rows={3} />
           ) : activeReminders.length ? (
-            <div className="reminder-list">
-              {activeReminders.map((reminder) => (
+            <>
+              <SearchFilterBar
+                query={searchQuery}
+                onQueryChange={setSearchQuery}
+                placeholder="Search reminders..."
+                filterValue={categoryFilter}
+                onFilterChange={setCategoryFilter}
+                filterLabel="Filter by category"
+                filterOptions={[
+                  { value: "all", label: "All categories" },
+                  { value: "maintenance", label: "Maintenance" },
+                  { value: "inspection", label: "Inspection" },
+                  { value: "insurance", label: "Insurance" },
+                  { value: "custom", label: "Custom" },
+                ]}
+                resultCount={`${filteredActiveReminders.length} of ${activeReminders.length}`}
+              />
+              {filteredActiveReminders.length ? (
+                <div className="reminder-list">
+                  {filteredActiveReminders.map((reminder) => (
                 <article className="reminder-card" key={reminder.id}>
                   <span className="reminder-card-icon">
                     {reminder.due_date ? (
@@ -453,7 +499,7 @@ export function RemindersPage() {
                     </button>
                     <button
                       className="icon-button danger-hover"
-                      onClick={() => void cancelReminder(reminder)}
+                      onClick={() => setCancelling(reminder)}
                       aria-label={`Cancel ${reminder.title}`}
                     >
                       <Trash2 size={15} />
@@ -462,6 +508,25 @@ export function RemindersPage() {
                 </article>
               ))}
             </div>
+              ) : (
+                <EmptyState
+                  icon={Bell}
+                  title="No matching reminders"
+                  description="Try clearing your search or category filter."
+                  action={
+                    <button
+                      className="button secondary"
+                      onClick={() => {
+                        setSearchQuery("");
+                        setCategoryFilter("all");
+                      }}
+                    >
+                      Reset filters
+                    </button>
+                  }
+                />
+              )}
+            </>
           ) : (
             <EmptyState
               icon={CalendarDays}
@@ -487,7 +552,7 @@ export function RemindersPage() {
           subtitle={`${unreadCount} unread · latest activity`}
         >
           {loading ? (
-            <LoadingState label="Loading notifications..." />
+            <CardListSkeleton rows={2} />
           ) : notifications.length ? (
             <div className="notification-list">
               {notifications.map((notification) => (
@@ -749,6 +814,17 @@ export function RemindersPage() {
             </div>
           </form>
         </Modal>
+      )}
+
+      {cancelling && (
+        <ConfirmModal
+          title={`Cancel "${cancelling.title}"?`}
+          message="This reminder will be removed from your active maintenance schedule."
+          confirmLabel="Cancel reminder"
+          busy={cancellingBusy}
+          onConfirm={() => void confirmCancelReminder()}
+          onCancel={() => setCancelling(null)}
+        />
       )}
     </div>
   );
