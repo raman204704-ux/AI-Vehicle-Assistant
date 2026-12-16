@@ -22,7 +22,6 @@ import {
   ErrorBanner,
   formatAmount,
   formatDate,
-  Modal,
   PageHeader,
   Panel,
   SearchFilterBar,
@@ -220,148 +219,33 @@ export function ServiceHistoryPage() {
         action={
           <button
             className="button primary"
-            onClick={openCreate}
+            onClick={() => {
+              if (formOpen) {
+                setFormOpen(false);
+                setEditing(null);
+              } else {
+                openCreate();
+              }
+            }}
             disabled={!activeVehicle}
           >
-            <Plus size={17} /> Add service
+            {formOpen ? <X size={17} /> : <Plus size={17} />}{" "}
+            {formOpen ? "Close form" : "Add service"}
           </button>
         }
       />
       {error && <ErrorBanner message={error} onDismiss={() => setError("")} />}
 
-      <Panel
-        title="Service timeline"
-        subtitle={
-          activeVehicle
-            ? `${records.length} ${records.length === 1 ? "record" : "records"} for ${activeVehicle.vehicle_name}`
-            : "Select or add a vehicle to get started"
-        }
-      >
-        {loading ? (
-          <CardListSkeleton rows={3} />
-        ) : records.length ? (
-          <>
-            <SearchFilterBar
-              query={searchQuery}
-              onQueryChange={setSearchQuery}
-              placeholder="Search service, workshop, or notes..."
-              filterValue={sourceFilter}
-              onFilterChange={setSourceFilter}
-              filterLabel="Filter by source"
-              filterOptions={[
-                { value: "all", label: "All sources" },
-                { value: "manual", label: "Manual" },
-                { value: "document_extracted", label: "From invoice" },
-              ]}
-              resultCount={`${filteredRecords.length} of ${records.length}`}
-            />
-            {filteredRecords.length ? (
-              <div className="table-scroll">
-                <table className="data-table wide-table">
-                  <thead>
-                    <tr>
-                      <th>Service</th>
-                      <th>Date</th>
-                      <th>Odometer</th>
-                      <th>Workshop</th>
-                      <th>Cost</th>
-                      <th>Source</th>
-                      <th aria-label="Actions" />
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {filteredRecords.map((record) => (
-                      <tr key={record.id}>
-                        <td>
-                          <strong>{record.service_type}</strong>
-                          {record.description && <small>{record.description}</small>}
-                        </td>
-                        <td>{formatDate(record.service_date)}</td>
-                        <td>{record.odometer_reading.toLocaleString()} km</td>
-                        <td>{record.workshop_name || "—"}</td>
-                        <td>{formatAmount(record.total_cost)}</td>
-                        <td>
-                          <StatusBadge status={record.source_type} />
-                        </td>
-                        <td>
-                      <div className="table-actions">
-                        <button
-                          className="icon-button"
-                          aria-label={`Edit ${record.service_type}`}
-                          onClick={() => openEdit(record)}
-                        >
-                          <Pencil size={15} />
-                        </button>
-                        <button
-                          className="icon-button danger-hover"
-                          aria-label={`Delete ${record.service_type}`}
-                          onClick={() => setDeleting(record)}
-                        >
-                          <Trash2 size={15} />
-                        </button>
-                      </div>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-            ) : (
-              <EmptyState
-                icon={Wrench}
-                title="No matching service records"
-                description="Try clearing your search or source filter."
-                action={
-                  <button
-                    className="button secondary"
-                    onClick={() => {
-                      setSearchQuery("");
-                      setSourceFilter("all");
-                    }}
-                  >
-                    Reset filters
-                  </button>
-                }
-              />
-            )}
-          </>
-        ) : (
-          <EmptyState
-            icon={Wrench}
-            title="The first entry is the hardest"
-            description="Add a service record to start a dependable maintenance timeline."
-            action={
-              activeVehicle ? (
-                <button className="button secondary" onClick={openCreate}>
-                  <FilePlus2 size={16} /> Add the first record
-                </button>
-              ) : (
-                <a className="text-link" href="/vehicles">
-                  Add a vehicle <ArrowUpRight size={15} />
-                </a>
-              )
-            }
-          />
-        )}
-      </Panel>
-
       {formOpen && (
-        <Modal
+        <Panel
           title={editing ? "Edit service record" : "Add a service record"}
-          onClose={() => setFormOpen(false)}
+          subtitle={
+            activeVehicle
+              ? `${activeVehicle.vehicle_name} · ${activeVehicle.registration_number} · ${activeVehicle.current_odometer.toLocaleString()} km`
+              : undefined
+          }
         >
           <form className="form-stack service-modal-form" onSubmit={saveRecord}>
-            {activeVehicle && (
-              <div className="modal-vehicle-pill">
-                <Wrench size={15} />
-                <span>
-                  <strong>{activeVehicle.vehicle_name}</strong> ·{" "}
-                  {activeVehicle.registration_number} ·{" "}
-                  {activeVehicle.current_odometer.toLocaleString()} km
-                </span>
-              </div>
-            )}
-            {error && <ErrorBanner message={error} />}
             <div className="field">
               <span>Service type</span>
               <div className="service-preset-grid" role="radiogroup" aria-label="Service type">
@@ -498,8 +382,124 @@ export function ServiceHistoryPage() {
               </button>
             </div>
           </form>
-        </Modal>
+        </Panel>
       )}
+
+      <Panel
+        title="Service timeline"
+        subtitle={
+          activeVehicle
+            ? `${records.length} ${records.length === 1 ? "record" : "records"} for ${activeVehicle.vehicle_name}`
+            : "Select or add a vehicle to get started"
+        }
+      >
+        {loading ? (
+          <CardListSkeleton rows={3} />
+        ) : records.length ? (
+          <>
+            <SearchFilterBar
+              query={searchQuery}
+              onQueryChange={setSearchQuery}
+              placeholder="Search service, workshop, or notes..."
+              filterValue={sourceFilter}
+              onFilterChange={setSourceFilter}
+              filterLabel="Filter by source"
+              filterOptions={[
+                { value: "all", label: "All sources" },
+                { value: "manual", label: "Manual" },
+                { value: "document_extracted", label: "From invoice" },
+              ]}
+              resultCount={`${filteredRecords.length} of ${records.length}`}
+            />
+            {filteredRecords.length ? (
+              <div className="table-scroll">
+                <table className="data-table wide-table">
+                  <thead>
+                    <tr>
+                      <th>Service</th>
+                      <th>Date</th>
+                      <th>Odometer</th>
+                      <th>Workshop</th>
+                      <th>Cost</th>
+                      <th>Source</th>
+                      <th aria-label="Actions" />
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {filteredRecords.map((record) => (
+                      <tr key={record.id}>
+                        <td>
+                          <strong>{record.service_type}</strong>
+                          {record.description && <small>{record.description}</small>}
+                        </td>
+                        <td>{formatDate(record.service_date)}</td>
+                        <td>{record.odometer_reading.toLocaleString()} km</td>
+                        <td>{record.workshop_name || "—"}</td>
+                        <td>{formatAmount(record.total_cost)}</td>
+                        <td>
+                          <StatusBadge status={record.source_type} />
+                        </td>
+                        <td>
+                      <div className="table-actions">
+                        <button
+                          className="icon-button"
+                          aria-label={`Edit ${record.service_type}`}
+                          onClick={() => openEdit(record)}
+                        >
+                          <Pencil size={15} />
+                        </button>
+                        <button
+                          className="icon-button danger-hover"
+                          aria-label={`Delete ${record.service_type}`}
+                          onClick={() => setDeleting(record)}
+                        >
+                          <Trash2 size={15} />
+                        </button>
+                      </div>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+            ) : (
+              <EmptyState
+                icon={Wrench}
+                title="No matching service records"
+                description="Try clearing your search or source filter."
+                action={
+                  <button
+                    className="button secondary"
+                    onClick={() => {
+                      setSearchQuery("");
+                      setSourceFilter("all");
+                    }}
+                  >
+                    Reset filters
+                  </button>
+                }
+              />
+            )}
+          </>
+        ) : (
+          <EmptyState
+            icon={Wrench}
+            title="The first entry is the hardest"
+            description="Add a service record to start a dependable maintenance timeline."
+            action={
+              activeVehicle ? (
+                <button className="button secondary" onClick={openCreate}>
+                  <FilePlus2 size={16} /> Add the first record
+                </button>
+              ) : (
+                <a className="text-link" href="/vehicles">
+                  Add a vehicle <ArrowUpRight size={15} />
+                </a>
+              )
+            }
+          />
+        )}
+      </Panel>
 
       {deleting && (
         <ConfirmModal
