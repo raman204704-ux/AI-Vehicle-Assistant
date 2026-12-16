@@ -350,28 +350,58 @@ export function ServiceHistoryPage() {
           title={editing ? "Edit service record" : "Add a service record"}
           onClose={() => setFormOpen(false)}
         >
-          <form className="form-stack" onSubmit={saveRecord}>
+          <form className="form-stack service-modal-form" onSubmit={saveRecord}>
+            {activeVehicle && (
+              <div className="modal-vehicle-pill">
+                <Wrench size={15} />
+                <span>
+                  <strong>{activeVehicle.vehicle_name}</strong> ·{" "}
+                  {activeVehicle.registration_number} ·{" "}
+                  {activeVehicle.current_odometer.toLocaleString()} km
+                </span>
+              </div>
+            )}
             {error && <ErrorBanner message={error} />}
-            <label className="field">
+            <div className="field">
               <span>Service type</span>
-              <select
-                value={form.service_type_choice}
-                onChange={(event) =>
-                  setForm({
-                    ...form,
-                    service_type_choice: event.target.value,
-                  })
-                }
-                required
-              >
-                {SERVICE_TYPE_PRESETS.map((preset) => (
-                  <option key={preset} value={preset}>
-                    {preset}
-                  </option>
-                ))}
-                <option value={CUSTOM_SERVICE_TYPE}>Custom</option>
-              </select>
-            </label>
+              <div className="service-preset-grid" role="radiogroup" aria-label="Service type">
+                {SERVICE_TYPE_PRESETS.map((preset) => {
+                  const selected = form.service_type_choice === preset;
+                  return (
+                    <button
+                      key={preset}
+                      type="button"
+                      role="radio"
+                      aria-checked={selected}
+                      className={`preset-pill ${selected ? "selected" : ""}`}
+                      onClick={() =>
+                        setForm({ ...form, service_type_choice: preset })
+                      }
+                    >
+                      {preset}
+                    </button>
+                  );
+                })}
+                <button
+                  type="button"
+                  role="radio"
+                  aria-checked={form.service_type_choice === CUSTOM_SERVICE_TYPE}
+                  className={`preset-pill ${
+                    form.service_type_choice === CUSTOM_SERVICE_TYPE
+                      ? "selected"
+                      : ""
+                  }`}
+                  onClick={() =>
+                    setForm({
+                      ...form,
+                      service_type_choice: CUSTOM_SERVICE_TYPE,
+                    })
+                  }
+                >
+                  Custom
+                </button>
+              </div>
+            </div>
             {form.service_type_choice === CUSTOM_SERVICE_TYPE && (
               <label className="field">
                 <span>Custom service type</span>
@@ -383,14 +413,14 @@ export function ServiceHistoryPage() {
                       custom_service_type: event.target.value,
                     })
                   }
-                  placeholder="e.g. Engine oil change"
+                  placeholder="e.g. Engine oil & filter change"
                   required
                   minLength={2}
                   maxLength={100}
                 />
               </label>
             )}
-            <div className="form-grid three">
+            <div className="form-grid two">
               <label className="field">
                 <span>Service date</span>
                 <input
@@ -428,18 +458,18 @@ export function ServiceHistoryPage() {
                   required
                 />
               </label>
+              <label className="field">
+                <span>Workshop</span>
+                <input
+                  value={form.workshop_name}
+                  onChange={(event) =>
+                    setForm({ ...form, workshop_name: event.target.value })
+                  }
+                  placeholder="Authorized Service Center (optional)"
+                  maxLength={150}
+                />
+              </label>
             </div>
-            <label className="field">
-              <span>Workshop</span>
-              <input
-                value={form.workshop_name}
-                onChange={(event) =>
-                  setForm({ ...form, workshop_name: event.target.value })
-                }
-                placeholder="e.g. Authorized Service Center (optional)"
-                maxLength={150}
-              />
-            </label>
             <label className="field">
               <span>Description / Work done</span>
               <textarea
@@ -451,11 +481,11 @@ export function ServiceHistoryPage() {
                 placeholder="Parts replaced, oil grade, inspection notes (optional)"
               />
             </label>
-            <p className="form-note">
-              Service costs greater than 0 are automatically included in your
-              vehicle&apos;s Expenses analytics.
-            </p>
-            <div className="form-actions">
+            <div className="modal-tip-box">
+              Service costs greater than 0 are automatically synced with your
+              vehicle&apos;s <strong>Expenses</strong> analytics.
+            </div>
+            <div className="modal-actions">
               <button
                 type="button"
                 className="button secondary"

@@ -3273,3 +3273,85 @@ textarea:focus-visible {
     width: 100%;
   }
 }
+
+
+/* --- Service Modal Polish --- */
+
+.modal {
+  animation: modal-in 180ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+@keyframes modal-in {
+  from {
+    opacity: 0;
+    transform: translateY(8px) scale(0.98);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+.modal-vehicle-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  align-self: flex-start;
+  padding: 7px 13px;
+  border: 1px solid #d4e8da;
+  border-radius: 999px;
+  color: var(--green-deep);
+  background: var(--green-pale);
+  font-size: 12.5px;
+}
+
+.service-preset-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.preset-pill {
+  min-height: 38px;
+  padding: 8px 12px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  color: var(--ink);
+  background: var(--surface-soft);
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+  transition:
+    border-color 140ms ease,
+    background-color 140ms ease,
+    color 140ms ease,
+    box-shadow 140ms ease;
+}
+
+.preset-pill:hover {
+  border-color: #b7d7c4;
+  background: #f1f8f3;
+}
+
+.preset-pill.selected {
+  border-color: var(--green);
+  color: #fff;
+  background: var(--green);
+  box-shadow: 0 4px 12px rgba(47, 128, 92, 0.22);
+}
+
+.modal-tip-box {
+  padding: 10px 14px;
+  border: 1px solid #dfece3;
+  border-radius: 11px;
+  color: #466053;
+  background: #f6faf7;
+  font-size: 12.5px;
+  line-height: 1.45;
+}
+
+@media (max-width: 560px) {
+  .service-preset-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
