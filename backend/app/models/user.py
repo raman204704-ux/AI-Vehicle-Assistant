@@ -24,6 +24,7 @@ class User(Base):
         server_default=false(),
         nullable=False,
     )
+    last_active_at = Column(DateTime(timezone=True), nullable=True)
     created_at = Column(DateTime(timezone=True), server_default=func.now())
 
     vehicles = relationship(

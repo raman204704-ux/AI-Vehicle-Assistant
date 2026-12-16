@@ -15,6 +15,8 @@ export interface AdminStats {
   total_users: number;
   active_users: number;
   admin_users: number;
+  online_now: number;
+  active_today: number;
   total_vehicles: number;
   total_service_records: number;
   total_expenses: number;
@@ -44,7 +46,16 @@ export interface AdminUserSummary {
   is_admin: boolean;
   vehicle_count: number;
   document_count: number;
+  last_active_at?: string | null;
   created_at?: string | null;
+}
+
+export interface AdminActivityItem {
+  id: string;
+  event_type: string;
+  user_email: string;
+  summary: string;
+  timestamp: string;
 }
 
 export interface MaintenanceRuleRecord {

@@ -1,4 +1,6 @@
-from fastapi import APIRouter, Depends, HTTPException, status
+from datetime import datetime, timedelta, timezone
+
+from fastapi import APIRouter, Depends, HTTPException, Query, status
 from sqlalchemy import func
 from sqlalchemy.orm import Session
 
@@ -15,6 +17,7 @@ from app.models.service_record import ServiceRecord
 from app.models.user import User
 from app.models.vehicle import Vehicle
 from app.schemas.admin import (
+    AdminActivityItem,
     AdminDocumentIssue,
     AdminStatsResponse,
     AdminUserSummary,
@@ -53,10 +56,20 @@ def get_admin_stats(db: Session = Depends(get_db)) -> AdminStatsResponse:
         tavily_search=_has_secret(settings.tavily_api_key),
         supabase_storage=is_supabase_storage_enabled(),
     )
+    now = datetime.now(timezone.utc)
+    online_cutoff = now - timedelta(minutes=5)
+    today_cutoff = now - timedelta(hours=24)
+
     return AdminStatsResponse(
         total_users=db.query(User).count(),
         active_users=db.query(User).filter(User.is_active.is_(True)).count(),
         admin_users=db.query(User).filter(User.is_admin.is_(True)).count(),
+        online_now=db.query(User)
+        .filter(User.last_active_at.isnot(None), User.last_active_at >= online_cutoff)
+        .count(),
+        active_today=db.query(User)
+        .filter(User.last_active_at.isnot(None), User.last_active_at >= today_cutoff)
+        .count(),
         total_vehicles=db.query(Vehicle).count(),
         total_service_records=db.query(ServiceRecord).count(),
         total_expenses=db.query(Expense).count(),
@@ -99,6 +112,7 @@ def list_users(db: Session = Depends(get_db)) -> list[AdminUserSummary]:
             is_admin=u.is_admin,
             vehicle_count=vehicle_counts.get(u.id, 0),
             document_count=doc_counts.get(u.id, 0),
+            last_active_at=u.last_active_at,
             created_at=u.created_at,
         )
         for u in users
@@ -152,6 +166,7 @@ def update_user(
         is_admin=target.is_admin,
         vehicle_count=vehicle_count,
         document_count=document_count,
+        last_active_at=target.last_active_at,
         created_at=target.created_at,
     )
 
@@ -241,3 +256,119 @@ def list_document_issues(db: Session = Depends(get_db)) -> list[AdminDocumentIss
 @router.post("/alerts/dispatch")
 def trigger_alerts_dispatch(db: Session = Depends(get_db)) -> dict[str, int]:
     return dispatch_all_due_alerts(db)
+
+
+def _as_utc(dt: datetime | None) -> datetime | None:
+    if dt is None:
+        return None
+    return dt if dt.tzinfo is not None else dt.replace(tzinfo=timezone.utc)
+
+
+@router.get("/activity", response_model=list[AdminActivityItem])
+def get_live_activity(
+    limit: int = Query(default=25, ge=1, le=100),
+    db: Session = Depends(get_db),
+) -> list[AdminActivityItem]:
+    items: list[AdminActivityItem] = []
+
+    for u in (
+        db.query(User)
+        .filter(User.last_active_at.isnot(None))
+        .order_by(User.last_active_at.desc())
+        .limit(limit)
+        .all()
+    ):
+        ts = _as_utc(u.last_active_at)
+        if ts:
+            items.append(
+                AdminActivityItem(
+                    id=f"user-active-{u.id}",
+                    event_type="active",
+                    user_email=u.email,
+                    summary="Active in Motorly workspace",
+                    timestamp=ts,
+                )
+            )
+
+    for session, vehicle, user in (
+        db.query(DiagnosticSession, Vehicle, User)
+        .join(Vehicle, DiagnosticSession.vehicle_id == Vehicle.id)
+        .join(User, DiagnosticSession.user_id == User.id)
+        .order_by(DiagnosticSession.created_at.desc(), DiagnosticSession.id.desc())
+        .limit(limit)
+        .all()
+    ):
+        ts = _as_utc(session.created_at)
+        if ts:
+            items.append(
+                AdminActivityItem(
+                    id=f"mechanic-{session.id}",
+                    event_type="ai_mechanic",
+                    user_email=user.email,
+                    summary=f"AI Mechanic on {vehicle.vehicle_name}: {session.title}",
+                    timestamp=ts,
+                )
+            )
+
+    for doc, vehicle, user in (
+        db.query(Document, Vehicle, User)
+        .join(Vehicle, Document.vehicle_id == Vehicle.id)
+        .join(User, Vehicle.user_id == User.id)
+        .order_by(Document.uploaded_at.desc(), Document.id.desc())
+        .limit(limit)
+        .all()
+    ):
+        ts = _as_utc(doc.uploaded_at)
+        if ts:
+            items.append(
+                AdminActivityItem(
+                    id=f"doc-{doc.id}",
+                    event_type="document",
+                    user_email=user.email,
+                    summary=f"Uploaded {doc.file_name} ({vehicle.vehicle_name})",
+                    timestamp=ts,
+                )
+            )
+
+    for service, vehicle, user in (
+        db.query(ServiceRecord, Vehicle, User)
+        .join(Vehicle, ServiceRecord.vehicle_id == Vehicle.id)
+        .join(User, Vehicle.user_id == User.id)
+        .order_by(ServiceRecord.created_at.desc(), ServiceRecord.id.desc())
+        .limit(limit)
+        .all()
+    ):
+        ts = _as_utc(service.created_at)
+        if ts:
+            items.append(
+                AdminActivityItem(
+                    id=f"service-{service.id}",
+                    event_type="service",
+                    user_email=user.email,
+                    summary=f"Logged {service.service_type} for {vehicle.vehicle_name}",
+                    timestamp=ts,
+                )
+            )
+
+    for expense, vehicle, user in (
+        db.query(Expense, Vehicle, User)
+        .join(Vehicle, Expense.vehicle_id == Vehicle.id)
+        .join(User, Vehicle.user_id == User.id)
+        .order_by(Expense.created_at.desc(), Expense.id.desc())
+        .limit(limit)
+        .all()
+    ):
+        ts = _as_utc(expense.created_at)
+        if ts:
+            items.append(
+                AdminActivityItem(
+                    id=f"expense-{expense.id}",
+                    event_type="expense",
+                    user_email=user.email,
+                    summary=f"Recorded {expense.category} expense ({expense.amount:g}) for {vehicle.vehicle_name}",
+                    timestamp=ts,
+                )
+            )
+
+    items.sort(key=lambda item: item.timestamp, reverse=True)
+    return items[:limit]

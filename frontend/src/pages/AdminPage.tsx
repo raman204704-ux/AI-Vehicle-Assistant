@@ -1,10 +1,11 @@
 import {
+  Activity,
   AlertTriangle,
   BellRing,
   CarFront,
-  FileWarning,
   Pencil,
   Plus,
+  RefreshCw,
   Send,
   ShieldCheck,
   Trash2,
@@ -16,6 +17,7 @@ import { useCallback, useEffect, useMemo, useState, type FormEvent } from "react
 
 import {
   api,
+  type AdminActivityItem,
   type AdminDocumentIssue,
   type AdminStats,
   type AdminUserSummary,
@@ -92,6 +94,27 @@ function toRulePayload(form: RuleFormState): MaintenanceRuleInput {
   };
 }
 
+function isOnlineRecently(iso?: string | null): boolean {
+  if (!iso) return false;
+  const diffMs = Date.now() - new Date(iso).getTime();
+  return Number.isFinite(diffMs) && diffMs >= 0 && diffMs <= 5 * 60 * 1000;
+}
+
+function formatRelativeTime(iso?: string | null): string {
+  if (!iso) return "Never";
+  const ts = new Date(iso).getTime();
+  if (!Number.isFinite(ts)) return "Never";
+  const diffSec = Math.max(0, Math.floor((Date.now() - ts) / 1000));
+  if (diffSec < 60) return "Just now";
+  const diffMin = Math.floor(diffSec / 60);
+  if (diffMin < 60) return `${diffMin}m ago`;
+  const diffHr = Math.floor(diffMin / 60);
+  if (diffHr < 24) return `${diffHr}h ago`;
+  const diffDays = Math.floor(diffHr / 24);
+  if (diffDays < 7) return `${diffDays}d ago`;
+  return formatDate(iso);
+}
+
 export function AdminPage() {
   const { user: currentUser } = useAuth();
   const toast = useToast();
@@ -100,6 +123,9 @@ export function AdminPage() {
   const [users, setUsers] = useState<AdminUserSummary[]>([]);
   const [rules, setRules] = useState<MaintenanceRuleRecord[]>([]);
   const [docIssues, setDocIssues] = useState<AdminDocumentIssue[]>([]);
+  const [activity, setActivity] = useState<AdminActivityItem[]>([]);
+  const [autoRefresh, setAutoRefresh] = useState(true);
+  const [refreshing, setRefreshing] = useState(false);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [dispatching, setDispatching] = useState(false);
@@ -117,32 +143,48 @@ export function AdminPage() {
     useState<MaintenanceRuleRecord | null>(null);
   const [deletingBusy, setDeletingBusy] = useState(false);
 
-  const loadAdminData = useCallback(async () => {
-    setLoading(true);
+  const loadAdminData = useCallback(async (silent = false) => {
+    if (silent) {
+      setRefreshing(true);
+    } else {
+      setLoading(true);
+    }
     setError("");
     try {
-      const [nextStats, nextUsers, nextRules, nextIssues] = await Promise.all([
-        api<AdminStats>("/admin/stats"),
-        api<AdminUserSummary[]>("/admin/users"),
-        api<MaintenanceRuleRecord[]>("/admin/maintenance-rules"),
-        api<AdminDocumentIssue[]>("/admin/documents/issues"),
-      ]);
+      const [nextStats, nextUsers, nextRules, nextIssues, nextActivity] =
+        await Promise.all([
+          api<AdminStats>("/admin/stats"),
+          api<AdminUserSummary[]>("/admin/users"),
+          api<MaintenanceRuleRecord[]>("/admin/maintenance-rules"),
+          api<AdminDocumentIssue[]>("/admin/documents/issues"),
+          api<AdminActivityItem[]>("/admin/activity?limit=25"),
+        ]);
       setStats(nextStats);
       setUsers(nextUsers);
       setRules(nextRules);
       setDocIssues(nextIssues);
+      setActivity(nextActivity);
     } catch (reason) {
       setError(
         reason instanceof Error ? reason.message : "Could not load admin data",
       );
     } finally {
       setLoading(false);
+      setRefreshing(false);
     }
   }, []);
 
   useEffect(() => {
-    void loadAdminData();
+    void loadAdminData(false);
   }, [loadAdminData]);
+
+  useEffect(() => {
+    if (!autoRefresh) return;
+    const timer = window.setInterval(() => {
+      void loadAdminData(true);
+    }, 15000);
+    return () => window.clearInterval(timer);
+  }, [autoRefresh, loadAdminData]);
 
   const filteredUsers = useMemo(() => {
     const q = userSearch.trim().toLowerCase();
@@ -344,50 +386,102 @@ export function AdminPage() {
             <>
               <section className="stat-grid">
                 <StatCard
+                  label="Online now (5m)"
+                  value={String(stats.online_now)}
+                  detail={`${stats.active_today} active in last 24h`}
+                  icon={Activity}
+                  tone="green"
+                />
+                <StatCard
                   label="Registered users"
                   value={String(stats.total_users)}
                   detail={`${stats.active_users} active · ${stats.admin_users} admin`}
                   icon={Users}
-                  tone="green"
+                  tone="blue"
                 />
                 <StatCard
                   label="Tracked vehicles"
                   value={String(stats.total_vehicles)}
-                  detail={`${stats.total_service_records} service records`}
+                  detail={`${stats.total_service_records} service records · ${stats.diagnostic_sessions} AI chats`}
                   icon={CarFront}
-                  tone="blue"
-                />
-                <StatCard
-                  label="Active reminders"
-                  value={String(stats.active_reminders)}
-                  detail={`${stats.unread_notifications} unread notifications`}
-                  icon={BellRing}
                   tone="orange"
                 />
                 <StatCard
-                  label="Document OCR issues"
-                  value={String(stats.failed_documents)}
-                  detail={`Out of ${stats.total_documents} total documents`}
-                  icon={FileWarning}
+                  label="Reminders & OCR"
+                  value={String(stats.active_reminders)}
+                  detail={`${stats.unread_notifications} unread · ${stats.failed_documents} OCR issues`}
+                  icon={BellRing}
                   tone="purple"
                 />
               </section>
 
-              <Panel
-                title="Integration health"
-                subtitle="Live backend service and provider configuration status"
-              >
-                <div className="admin-integration-grid">
-                  {Object.entries(stats.integrations).map(([key, enabled]) => (
-                    <div className="admin-integration-item" key={key}>
-                      <span>{key.replaceAll("_", " ")}</span>
-                      <StatusBadge
-                        status={enabled ? "processed" : "missing"}
-                      />
+              <section className="dashboard-grid">
+                <Panel
+                  title="Live user activity"
+                  subtitle="Recent actions across your workspace"
+                  action={
+                    <div className="live-feed-controls">
+                      <button
+                        type="button"
+                        className={`preset-pill ${autoRefresh ? "selected" : ""}`}
+                        onClick={() => setAutoRefresh((prev) => !prev)}
+                      >
+                        {autoRefresh ? "Live (15s)" : "Paused"}
+                      </button>
+                      <button
+                        type="button"
+                        className="icon-button"
+                        aria-label="Refresh activity"
+                        onClick={() => void loadAdminData(true)}
+                      >
+                        <RefreshCw
+                          size={15}
+                          className={refreshing ? "spin-icon" : ""}
+                        />
+                      </button>
                     </div>
-                  ))}
-                </div>
-              </Panel>
+                  }
+                >
+                  {activity.length ? (
+                    <div className="activity-feed">
+                      {activity.map((item) => (
+                        <div className="activity-row" key={item.id}>
+                          <StatusBadge status={item.event_type} />
+                          <div className="activity-copy">
+                            <strong>{item.user_email}</strong>
+                            <small>{item.summary}</small>
+                          </div>
+                          <span className="activity-time">
+                            {formatRelativeTime(item.timestamp)}
+                          </span>
+                        </div>
+                      ))}
+                    </div>
+                  ) : (
+                    <EmptyState
+                      icon={Activity}
+                      title="No recent activity yet"
+                      description="User actions will appear here as people use Motorly."
+                    />
+                  )}
+                </Panel>
+
+                <Panel
+                  title="Integration health"
+                  subtitle="Live backend service and provider configuration status"
+                >
+                  <div className="admin-integration-grid">
+                    {Object.entries(stats.integrations).map(([key, enabled]) => (
+                      <div className="admin-integration-item" key={key}>
+                        <span>{key.replaceAll("_", " ")}</span>
+                        <StatusBadge
+                          status={enabled ? "processed" : "missing"}
+                        />
+                      </div>
+                    ))}
+                  </div>
+                </Panel>
+              </section>
             </>
           )}
 
@@ -421,6 +515,7 @@ export function AdminPage() {
                         <th>Docs</th>
                         <th>Status</th>
                         <th>Role</th>
+                        <th>Last active</th>
                         <th>Joined</th>
                         <th aria-label="Actions" />
                       </tr>
@@ -428,6 +523,7 @@ export function AdminPage() {
                     <tbody>
                       {filteredUsers.map((item) => {
                         const isSelf = item.id === currentUser?.id;
+                        const online = isOnlineRecently(item.last_active_at);
                         return (
                           <tr key={item.id}>
                             <td>
@@ -447,6 +543,17 @@ export function AdminPage() {
                               <StatusBadge
                                 status={item.is_admin ? "processed" : "manual"}
                               />
+                            </td>
+                            <td>
+                              <span className="last-active-cell">
+                                {online && (
+                                  <span
+                                    className="online-dot"
+                                    title="Online now"
+                                  />
+                                )}
+                                {formatRelativeTime(item.last_active_at)}
+                              </span>
                             </td>
                             <td>{formatDate(item.created_at)}</td>
                             <td>

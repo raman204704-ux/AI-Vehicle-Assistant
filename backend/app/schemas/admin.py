@@ -18,6 +18,8 @@ class AdminStatsResponse(BaseModel):
     total_users: int
     active_users: int
     admin_users: int
+    online_now: int
+    active_today: int
     total_vehicles: int
     total_service_records: int
     total_expenses: int
@@ -38,6 +40,7 @@ class AdminUserSummary(BaseModel):
     is_admin: bool
     vehicle_count: int
     document_count: int
+    last_active_at: datetime | None = None
     created_at: datetime | None = None
 
 
@@ -105,3 +108,11 @@ class AdminDocumentIssue(BaseModel):
     document_type: str | None = None
     processing_status: str
     uploaded_at: datetime | None = None
+
+
+class AdminActivityItem(BaseModel):
+    id: str
+    event_type: str
+    user_email: str
+    summary: str
+    timestamp: datetime

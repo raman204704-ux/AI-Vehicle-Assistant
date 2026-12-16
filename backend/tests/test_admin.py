@@ -74,10 +74,18 @@ class AdminRouterTests(unittest.TestCase):
         self.assertEqual(stats.status_code, 200)
         self.assertEqual(stats.json()["total_users"], 2)
         self.assertEqual(stats.json()["admin_users"], 1)
+        self.assertGreaterEqual(stats.json()["online_now"], 1)
+        self.assertGreaterEqual(stats.json()["active_today"], 1)
+
+        activity = self.client.get("/admin/activity", headers=self.admin_headers)
+        self.assertEqual(activity.status_code, 200)
+        self.assertGreaterEqual(len(activity.json()), 1)
 
         users = self.client.get("/admin/users", headers=self.admin_headers)
         self.assertEqual(users.status_code, 200)
         self.assertEqual(len(users.json()), 2)
+        admin_row = next(u for u in users.json() if u["id"] == self.admin_user.id)
+        self.assertIsNotNone(admin_row["last_active_at"])
 
         # Cannot deactivate self
         self_block = self.client.patch(

@@ -3378,3 +3378,79 @@ textarea:focus-visible {
   font-weight: 600;
   text-transform: capitalize;
 }
+
+
+/* --- Live Usage Activity Feed & Online Indicator --- */
+
+.live-feed-controls {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.activity-feed {
+  display: grid;
+  gap: 10px;
+  max-height: 360px;
+  overflow-y: auto;
+}
+
+.activity-row {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--surface-soft);
+}
+
+.activity-copy {
+  display: grid;
+  min-width: 0;
+  gap: 2px;
+}
+
+.activity-copy strong,
+.activity-copy small {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.activity-copy strong {
+  font-size: 13px;
+}
+
+.activity-copy small {
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.activity-time {
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.last-active-cell {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 13px;
+  white-space: nowrap;
+}
+
+.online-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: #2f9e66;
+  box-shadow: 0 0 0 3px rgba(47, 158, 102, 0.22);
+}
+
+.spin-icon {
+  animation: spin 0.8s linear infinite;
+}
