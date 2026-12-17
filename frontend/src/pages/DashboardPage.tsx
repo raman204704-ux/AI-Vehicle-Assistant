@@ -26,6 +26,7 @@ import {
 import {
   api,
   type AppNotification,
+  type DocumentOverview,
   type ExpenseSummary,
   type MaintenancePredictionResponse,
   type MonthlyExpense,
@@ -53,6 +54,7 @@ interface DashboardData {
   reminders: Reminder[];
   notifications: AppNotification[];
   predictions: MaintenancePredictionResponse;
+  docOverview: DocumentOverview | null;
 }
 
 export function DashboardPage() {
@@ -81,6 +83,9 @@ export function DashboardPage() {
       api<MaintenancePredictionResponse>(
         `/maintenance/vehicles/${vehicleId}/predictions`,
       ),
+      api<DocumentOverview>(`/vehicles/${vehicleId}/documents/overview`).catch(
+        () => null,
+      ),
     ])
       .then(
         ([
@@ -90,6 +95,7 @@ export function DashboardPage() {
           reminders,
           notifications,
           predictions,
+          docOverview,
         ]) => {
           if (cancelled) return;
           setData({
@@ -99,6 +105,7 @@ export function DashboardPage() {
             reminders,
             notifications,
             predictions,
+            docOverview,
           });
         },
       )
@@ -163,16 +170,40 @@ export function DashboardPage() {
 
   return (
     <div className="page-stack">
-      <section className="welcome-banner">
+      <section className="welcome-banner hero-v2">
         <div className="welcome-copy">
-          <p className="eyebrow">YOUR VEHICLE OVERVIEW</p>
+          <p className="eyebrow">ACTIVE VEHICLE HEALTH</p>
           <h1>{activeVehicle.vehicle_name}</h1>
-          <p>
-            {activeVehicle.year} {activeVehicle.manufacturer}{" "}
-            {activeVehicle.model}
-            <span className="welcome-dot">·</span>
-            {activeVehicle.current_odometer.toLocaleString()} km
+          <p className="hero-specs">
+            <span>
+              {activeVehicle.year} {activeVehicle.manufacturer}{" "}
+              {activeVehicle.model}
+            </span>
+            <span className="hero-chip">{activeVehicle.fuel_type}</span>
+            <span className="hero-chip">{activeVehicle.registration_number}</span>
+            <span className="hero-chip strong">
+              {activeVehicle.current_odometer.toLocaleString()} km
+            </span>
           </p>
+          {data?.docOverview && (
+            <div className="hero-doc-pills">
+              {(["registration", "insurance", "pollution"] as const).map(
+                (key) => {
+                  const item = data.docOverview![key];
+                  return (
+                    <Link
+                      key={key}
+                      to="/documents"
+                      className={`hero-doc-pill ${item.status.replaceAll("_", "-")}`}
+                    >
+                      <span>{item.label}:</span>
+                      <strong>{item.status.replaceAll("_", " ")}</strong>
+                    </Link>
+                  );
+                },
+              )}
+            </div>
+          )}
         </div>
         <div className="welcome-art" aria-hidden="true">
           <span className="art-ring ring-one" />
@@ -182,7 +213,7 @@ export function DashboardPage() {
           <span className="art-spark spark-two" />
         </div>
         <Link className="banner-link" to="/vehicles">
-          Vehicle details <ArrowUpRight size={16} />
+          Manage vehicle <ArrowUpRight size={16} />
         </Link>
       </section>
 
@@ -281,7 +312,13 @@ export function DashboardPage() {
                         width={38}
                       />
                       <Tooltip
-                        cursor={{ fill: "#f3f7f4" }}
+                        cursor={{ fill: "rgba(47, 128, 92, 0.08)" }}
+                        contentStyle={{
+                          borderRadius: "12px",
+                          border: "1px solid #e2ebe5",
+                          boxShadow: "0 10px 26px rgba(24, 42, 33, 0.1)",
+                          fontSize: "13px",
+                        }}
                         formatter={(value) => [formatAmount(Number(value)), "Spend"]}
                       />
                       <Bar

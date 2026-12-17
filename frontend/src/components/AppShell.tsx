@@ -209,6 +209,24 @@ export function AppShell() {
           </div>
 
           <div className="sidebar-section-label">WORKSPACE</div>
+          {activeVehicle && (
+            <NavLink
+              to="/vehicles"
+              className="sidebar-vehicle-card"
+              onClick={() => setMobileOpen(false)}
+            >
+              <span className="sidebar-vehicle-icon">
+                <CarFront size={16} />
+              </span>
+              <span className="sidebar-vehicle-copy">
+                <strong>{activeVehicle.vehicle_name}</strong>
+                <small>
+                  {activeVehicle.registration_number} ·{" "}
+                  {activeVehicle.current_odometer.toLocaleString()} km
+                </small>
+              </span>
+            </NavLink>
+          )}
           <nav className="sidebar-nav" aria-label="Main navigation">
             {navigation.map(({ to, label, icon: Icon, end }) => (
               <NavLink
