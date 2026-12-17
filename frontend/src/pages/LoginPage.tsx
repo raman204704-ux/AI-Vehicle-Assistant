@@ -152,7 +152,7 @@ export function LoginPage() {
           <div className="auth-preview-card" aria-hidden="true">
             <div className="auth-preview-head">
               <div>
-                <small>ACTIVE GARAGE</small>
+                <small>SAMPLE PREVIEW</small>
                 <strong>2022 City Cruiser · 100,000 km</strong>
               </div>
               <span className="auth-preview-pill">Health: Good</span>
