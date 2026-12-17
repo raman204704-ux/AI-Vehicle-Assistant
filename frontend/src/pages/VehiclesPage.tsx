@@ -7,19 +7,29 @@ import {
   Trash2,
   X,
 } from "lucide-react";
-import { useState, type FormEvent } from "react";
+import { useMemo, useState, type FormEvent } from "react";
 
 import { api, type Vehicle, type VehicleInput } from "../api";
 import { useVehicle } from "../components/AppShell";
 import {
   ConfirmModal,
+  EmptyState,
   ErrorBanner,
-  Modal,
   PageHeader,
   Panel,
+  SearchFilterBar,
   StatusBadge,
 } from "../components/Shared";
 import { useToast } from "../components/Toast";
+
+const FUEL_TYPE_OPTIONS = [
+  "Petrol",
+  "Diesel",
+  "Electric",
+  "Hybrid",
+  "CNG",
+  "Other",
+] as const;
 
 interface VehicleFormState {
   vehicle_name: string;
@@ -66,8 +76,21 @@ export function VehiclesPage() {
   const [deletingBusy, setDeletingBusy] = useState(false);
   const [formOpen, setFormOpen] = useState(false);
   const [form, setForm] = useState<VehicleFormState>(emptyForm);
+  const [searchQuery, setSearchQuery] = useState("");
   const [error, setError] = useState("");
   const [saving, setSaving] = useState(false);
+
+  const filteredVehicles = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
+    if (!q) return vehicles;
+    return vehicles.filter(
+      (vehicle) =>
+        vehicle.vehicle_name.toLowerCase().includes(q) ||
+        vehicle.manufacturer.toLowerCase().includes(q) ||
+        vehicle.model.toLowerCase().includes(q) ||
+        vehicle.registration_number.toLowerCase().includes(q),
+    );
+  }, [vehicles, searchQuery]);
 
   function openCreate() {
     setEditing(null);
@@ -143,12 +166,159 @@ export function VehiclesPage() {
         title="Every vehicle, accounted for."
         description="Keep the details up to date so your records and reminders stay useful."
         action={
-          <button className="button primary" onClick={openCreate}>
-            <CirclePlus size={17} /> Add vehicle
+          <button
+            className="button primary"
+            onClick={() => {
+              if (formOpen) {
+                setFormOpen(false);
+                setEditing(null);
+              } else {
+                openCreate();
+              }
+            }}
+          >
+            {formOpen ? <X size={17} /> : <CirclePlus size={17} />}{" "}
+            {formOpen ? "Close form" : "Add vehicle"}
           </button>
         }
       />
       {error && <ErrorBanner message={error} onDismiss={() => setError("")} />}
+
+      {formOpen && (
+        <Panel
+          title={editing ? `Update ${editing.vehicle_name}` : "Add a vehicle"}
+          subtitle="Keep vehicle details and odometer accurate for Maintenance AI and reminders"
+        >
+          <form className="form-stack service-modal-form" onSubmit={saveVehicle}>
+            <div className="field">
+              <span>Fuel type</span>
+              <div
+                className="service-preset-grid"
+                role="radiogroup"
+                aria-label="Fuel type"
+              >
+                {FUEL_TYPE_OPTIONS.map((fuel) => {
+                  const selected = form.fuel_type === fuel;
+                  return (
+                    <button
+                      key={fuel}
+                      type="button"
+                      role="radio"
+                      aria-checked={selected}
+                      className={`preset-pill ${selected ? "selected" : ""}`}
+                      onClick={() => setForm({ ...form, fuel_type: fuel })}
+                    >
+                      {fuel}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+            <div className="form-grid two">
+              <label className="field">
+                <span>Vehicle nickname</span>
+                <input
+                  value={form.vehicle_name}
+                  onChange={(event) =>
+                    setForm({ ...form, vehicle_name: event.target.value })
+                  }
+                  placeholder="e.g. Weekend drive"
+                  required
+                />
+              </label>
+              <label className="field">
+                <span>Registration number</span>
+                <input
+                  value={form.registration_number}
+                  onChange={(event) =>
+                    setForm({
+                      ...form,
+                      registration_number: event.target.value,
+                    })
+                  }
+                  placeholder="e.g. MH 01 AB 1234"
+                  required
+                />
+              </label>
+              <label className="field">
+                <span>Manufacturer</span>
+                <input
+                  value={form.manufacturer}
+                  onChange={(event) =>
+                    setForm({ ...form, manufacturer: event.target.value })
+                  }
+                  placeholder="e.g. Tata"
+                  required
+                />
+              </label>
+              <label className="field">
+                <span>Model</span>
+                <input
+                  value={form.model}
+                  onChange={(event) =>
+                    setForm({ ...form, model: event.target.value })
+                  }
+                  placeholder="e.g. Nexon"
+                  required
+                />
+              </label>
+              <label className="field">
+                <span>Model year</span>
+                <input
+                  type="number"
+                  min="1900"
+                  max="2100"
+                  value={form.year}
+                  onChange={(event) =>
+                    setForm({ ...form, year: event.target.value })
+                  }
+                  required
+                />
+              </label>
+              <label className="field">
+                <span>Current odometer (km)</span>
+                <input
+                  type="number"
+                  min="0"
+                  step="0.1"
+                  value={form.current_odometer}
+                  onChange={(event) =>
+                    setForm({
+                      ...form,
+                      current_odometer: event.target.value,
+                    })
+                  }
+                  required
+                />
+              </label>
+            </div>
+            <div className="modal-tip-box">
+              Your vehicle&apos;s model, fuel type, and odometer power{" "}
+              <strong>Maintenance AI</strong>, <strong>AI Mechanic</strong>,
+              and upcoming service reminders.
+            </div>
+            <div className="modal-actions">
+              <button
+                type="button"
+                className="button secondary"
+                onClick={() => {
+                  setFormOpen(false);
+                  setEditing(null);
+                }}
+              >
+                <X size={16} /> Cancel
+              </button>
+              <button className="button primary" disabled={saving}>
+                {saving
+                  ? "Saving..."
+                  : editing
+                    ? "Save changes"
+                    : "Save vehicle"}
+              </button>
+            </div>
+          </form>
+        </Panel>
+      )}
 
       {vehicles.length === 0 ? (
         <Panel>
@@ -162,8 +332,16 @@ export function VehiclesPage() {
           </div>
         </Panel>
       ) : (
-        <section className="vehicle-card-grid">
-          {vehicles.map((vehicle) => {
+        <>
+          <SearchFilterBar
+            query={searchQuery}
+            onQueryChange={setSearchQuery}
+            placeholder="Search nickname, make, model, or registration..."
+            resultCount={`${filteredVehicles.length} of ${vehicles.length}`}
+          />
+          {filteredVehicles.length ? (
+            <section className="vehicle-card-grid">
+              {filteredVehicles.map((vehicle) => {
             const active = vehicle.id === activeVehicleId;
             return (
               <article
@@ -227,6 +405,24 @@ export function VehiclesPage() {
             );
           })}
         </section>
+          ) : (
+            <Panel>
+              <EmptyState
+                icon={Gauge}
+                title="No matching vehicles"
+                description="Try clearing your search to see all vehicles in your garage."
+                action={
+                  <button
+                    className="button secondary"
+                    onClick={() => setSearchQuery("")}
+                  >
+                    Reset search
+                  </button>
+                }
+              />
+            </Panel>
+          )}
+        </>
       )}
 
       {deleting && (
@@ -238,120 +434,6 @@ export function VehiclesPage() {
           onConfirm={() => void confirmDeleteVehicle()}
           onCancel={() => setDeleting(null)}
         />
-      )}
-
-      {formOpen && (
-        <Modal
-          title={editing ? "Update vehicle" : "Add a vehicle"}
-          onClose={() => setFormOpen(false)}
-        >
-          <form className="form-stack" onSubmit={saveVehicle}>
-            {error && <ErrorBanner message={error} />}
-            <label className="field">
-              <span>Vehicle nickname</span>
-              <input
-                value={form.vehicle_name}
-                onChange={(event) =>
-                  setForm({ ...form, vehicle_name: event.target.value })
-                }
-                placeholder="e.g. Weekend drive"
-                required
-              />
-            </label>
-            <div className="form-grid two">
-              <label className="field">
-                <span>Manufacturer</span>
-                <input
-                  value={form.manufacturer}
-                  onChange={(event) =>
-                    setForm({ ...form, manufacturer: event.target.value })
-                  }
-                  placeholder="Tata"
-                  required
-                />
-              </label>
-              <label className="field">
-                <span>Model</span>
-                <input
-                  value={form.model}
-                  onChange={(event) =>
-                    setForm({ ...form, model: event.target.value })
-                  }
-                  placeholder="Nexon"
-                  required
-                />
-              </label>
-            </div>
-            <div className="form-grid three">
-              <label className="field">
-                <span>Model year</span>
-                <input
-                  type="number"
-                  min="1900"
-                  max="2100"
-                  value={form.year}
-                  onChange={(event) =>
-                    setForm({ ...form, year: event.target.value })
-                  }
-                  required
-                />
-              </label>
-              <label className="field">
-                <span>Fuel type</span>
-                <select
-                  value={form.fuel_type}
-                  onChange={(event) =>
-                    setForm({ ...form, fuel_type: event.target.value })
-                  }
-                >
-                  <option>Petrol</option>
-                  <option>Diesel</option>
-                  <option>Electric</option>
-                  <option>Hybrid</option>
-                  <option>CNG</option>
-                  <option>LPG</option>
-                  <option>Other</option>
-                </select>
-              </label>
-              <label className="field">
-                <span>Current odometer (km)</span>
-                <input
-                  type="number"
-                  min="0"
-                  step="0.1"
-                  value={form.current_odometer}
-                  onChange={(event) =>
-                    setForm({ ...form, current_odometer: event.target.value })
-                  }
-                  required
-                />
-              </label>
-            </div>
-            <label className="field">
-              <span>Registration number</span>
-              <input
-                value={form.registration_number}
-                onChange={(event) =>
-                  setForm({ ...form, registration_number: event.target.value })
-                }
-                placeholder="e.g. MH 01 AB 1234"
-                required
-              />
-            </label>
-            <div className="form-actions">
-              <button
-                type="button"
-                className="button secondary"
-                onClick={() => setFormOpen(false)}
-              >
-                <X size={16} /> Cancel
-              </button>
-              <button className="button primary" disabled={saving}>
-                {saving ? "Saving..." : editing ? "Save changes" : "Add vehicle"}
-              </button>
-            </div>
-          </form>
-        </Modal>
       )}
     </div>
   );
