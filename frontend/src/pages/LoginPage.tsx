@@ -1,4 +1,14 @@
-import { ArrowRight, Eye, EyeOff, Gauge, ShieldCheck, Sparkles } from "lucide-react";
+import {
+  ArrowRight,
+  BellRing,
+  Bot,
+  Eye,
+  EyeOff,
+  FileText,
+  Gauge,
+  ShieldCheck,
+  Sparkles,
+} from "lucide-react";
 import { useState, type FormEvent } from "react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
 
@@ -32,58 +42,93 @@ export function LoginPage() {
   }
 
   return (
-    <main className="auth-page">
-      <section className="auth-story">
+    <main className="auth-page auth-page-v2">
+      <section className="auth-story auth-story-v2">
         <Link className="auth-brand" to="/login">
           <span className="brand-mark">
             <Gauge size={21} />
           </span>
           <span>motorly</span>
         </Link>
-        <div className="auth-story-copy">
+
+        <div className="auth-story-copy auth-story-copy-v2">
           <span className="story-kicker">
-            <Sparkles size={15} /> A little more peace of mind
+            <Sparkles size={14} /> AI Vehicle Maintenance Assistant
           </span>
-          <h1>Every mile has a story. Keep yours running smoothly.</h1>
+          <h1>Every mile, service &amp; renewal in one calm place.</h1>
           <p>
-            Your service history, helpful reminders, and vehicle know-how —
-            thoughtfully brought together.
+            Track service history, scan invoices with AI, get automated Email
+            &amp; WhatsApp reminders, and troubleshoot issues with an
+            odometer-aware AI Mechanic.
           </p>
-          <div className="story-points">
-            <div>
-              <span className="story-point-icon">
-                <ShieldCheck size={17} />
-              </span>
-              <span>
-                <strong>Your records, in one place</strong>
-                <small>Private to your account and vehicles</small>
-              </span>
+
+          <div className="auth-preview-card" aria-hidden="true">
+            <div className="auth-preview-head">
+              <div>
+                <small>ACTIVE GARAGE</small>
+                <strong>2022 City Cruiser · 100,000 km</strong>
+              </div>
+              <span className="auth-preview-pill">Health: Good</span>
             </div>
-            <div>
-              <span className="story-point-icon">
-                <Gauge size={17} />
-              </span>
-              <span>
-                <strong>Know what is coming up</strong>
-                <small>Stay ahead of dates and mileage</small>
-              </span>
+            <div className="auth-preview-rows">
+              <div>
+                <FileText size={15} />
+                <span>Invoice OCR &amp; Document Expiry</span>
+                <b>Auto-synced</b>
+              </div>
+              <div>
+                <BellRing size={15} />
+                <span>Service &amp; PUC Reminders</span>
+                <b>Email + WhatsApp</b>
+              </div>
+              <div>
+                <Bot size={15} />
+                <span>AI Mechanic (Web RAG)</span>
+                <b>Source-cited</b>
+              </div>
             </div>
           </div>
         </div>
-        <div className="auth-story-footer">MADE FOR THE ROAD AHEAD</div>
+
+        <div className="auth-story-footer auth-story-footer-v2">
+          <span>
+            <ShieldCheck size={14} /> Private to your garage
+          </span>
+          <span>·</span>
+          <span>Cars &amp; Motorcycles</span>
+        </div>
       </section>
 
-      <section className="auth-form-side">
-        <div className="auth-form-wrap">
+      <section className="auth-form-side auth-form-side-v2">
+        <div className="auth-form-card">
+          <div className="auth-mode-tabs" role="tablist" aria-label="Account mode">
+            <Link
+              to="/login"
+              role="tab"
+              aria-selected={!isRegister}
+              className={`auth-mode-tab ${!isRegister ? "active" : ""}`}
+            >
+              Sign in
+            </Link>
+            <Link
+              to="/register"
+              role="tab"
+              aria-selected={isRegister}
+              className={`auth-mode-tab ${isRegister ? "active" : ""}`}
+            >
+              Create account
+            </Link>
+          </div>
+
           <p className="eyebrow">{isRegister ? "GET STARTED" : "WELCOME BACK"}</p>
-          <h2>{isRegister ? "Create your account" : "Sign in to Motorly"}</h2>
-          <p className="auth-form-intro">
+          <h2>{isRegister ? "Create your Motorly account" : "Sign in to Motorly"}</h2>
+          <p className="auth-form-intro auth-form-intro-v2">
             {isRegister
-              ? "A calmer way to keep up with every vehicle you own."
-              : "Your vehicle care workspace is right where you left it."}
+              ? "Set up your digital garage in under a minute."
+              : "Pick up right where you left off with your vehicles."}
           </p>
 
-          {error && <ErrorBanner message={error} />}
+          {error && <ErrorBanner message={error} onDismiss={() => setError("")} />}
 
           <form className="form-stack" onSubmit={handleSubmit}>
             <label className="field">
@@ -120,7 +165,7 @@ export function LoginPage() {
                 </button>
               </div>
             </label>
-            <button className="button primary wide" disabled={submitting}>
+            <button className="button primary wide auth-submit-btn" disabled={submitting}>
               {submitting
                 ? "Please wait..."
                 : isRegister
@@ -130,14 +175,14 @@ export function LoginPage() {
             </button>
           </form>
 
-          <p className="auth-switch">
+          <p className="auth-switch auth-switch-v2">
             {isRegister ? "Already have an account?" : "New to Motorly?"}{" "}
             <Link to={isRegister ? "/login" : "/register"}>
               {isRegister ? "Sign in" : "Create an account"}
             </Link>
           </p>
-          <p className="auth-privacy">
-            By continuing, you agree to keep your account credentials private.
+          <p className="auth-privacy auth-privacy-v2">
+            Your vehicle records, invoices, and alerts stay private to your account.
           </p>
         </div>
       </section>
