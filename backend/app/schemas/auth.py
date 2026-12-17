@@ -25,6 +25,10 @@ class UserProfileUpdate(BaseModel):
     phone_number: str | None = Field(default=None, max_length=30)
 
 
+class GoogleLoginRequest(BaseModel):
+    credential: str = Field(min_length=10)
+
+
 class TokenResponse(BaseModel):
     access_token: str
     token_type: str = "bearer"

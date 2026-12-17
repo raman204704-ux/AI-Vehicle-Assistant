@@ -52,6 +52,7 @@ class Settings(BaseSettings):
     twilio_whatsapp_from: str | None = None
     twilio_whatsapp_content_sid: str | None = None
     cron_secret: SecretStr | None = None
+    google_client_id: str | None = None
     supabase_url: str | None = None
     supabase_service_role_key: SecretStr | None = None
     supabase_storage_bucket: str = "documents"

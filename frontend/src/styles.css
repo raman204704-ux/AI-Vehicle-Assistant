@@ -3780,3 +3780,36 @@ textarea:focus-visible {
   border-color: #e2eae4;
   box-shadow: 0 8px 24px rgba(26, 48, 36, 0.045);
 }
+
+
+/* --- Google Sign-In Button & Divider --- */
+
+.google-btn-wrap {
+  display: flex;
+  min-height: 44px;
+  justify-content: center;
+  margin-bottom: 14px;
+}
+
+.auth-divider {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  margin-bottom: 16px;
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 500;
+}
+
+.auth-divider::before,
+.auth-divider::after {
+  flex: 1;
+  height: 1px;
+  background: var(--line);
+  content: "";
+}
+
+.auth-divider span {
+  padding: 0 10px;
+}

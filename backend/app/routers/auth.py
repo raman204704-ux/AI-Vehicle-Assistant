@@ -1,12 +1,17 @@
+import secrets
+
 from fastapi import APIRouter, Depends, HTTPException, status
 from fastapi.security import OAuth2PasswordRequestForm
+import httpx
 from sqlalchemy.orm import Session
 
+from app.core.config import settings
 from app.core.dependencies import get_current_user
-from app.core.security import create_access_token
+from app.core.security import create_access_token, hash_password
 from app.database.connection import get_db
 from app.models.user import User
 from app.schemas.auth import (
+    GoogleLoginRequest,
     TokenResponse,
     UserProfileUpdate,
     UserRegister,
@@ -43,6 +48,74 @@ def login(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="Incorrect email or password",
             headers={"WWW-Authenticate": "Bearer"},
+        )
+
+    return TokenResponse(
+        access_token=create_access_token(data={"sub": str(user.id)})
+    )
+
+
+@router.post("/google", response_model=TokenResponse)
+def google_login(
+    payload: GoogleLoginRequest,
+    db: Session = Depends(get_db),
+) -> TokenResponse:
+    client_id = (settings.google_client_id or "").strip()
+    if not client_id:
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="Google Sign-In is not configured on the server",
+        )
+
+    try:
+        response = httpx.get(
+            "https://oauth2.googleapis.com/tokeninfo",
+            params={"id_token": payload.credential},
+            timeout=10.0,
+        )
+    except httpx.HTTPError:
+        raise HTTPException(
+            status_code=status.HTTP_502_BAD_GATEWAY,
+            detail="Could not verify Google token",
+        ) from None
+
+    if response.status_code != status.HTTP_200_OK:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Invalid Google credential",
+        )
+
+    token_info = response.json()
+    aud = token_info.get("aud")
+    iss = token_info.get("iss")
+    email = (token_info.get("email") or "").strip().lower()
+    email_verified = token_info.get("email_verified") in (True, "true", "True")
+
+    if (
+        aud != client_id
+        or iss not in ("accounts.google.com", "https://accounts.google.com")
+        or not email
+        or not email_verified
+    ):
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Google account verification failed",
+        )
+
+    user = db.query(User).filter(User.email == email).first()
+    if user is None:
+        user = User(
+            email=email,
+            hashed_password=hash_password(secrets.token_urlsafe(32)),
+            is_active=True,
+        )
+        db.add(user)
+        db.commit()
+        db.refresh(user)
+    elif not user.is_active:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Account is deactivated",
         )
 
     return TokenResponse(

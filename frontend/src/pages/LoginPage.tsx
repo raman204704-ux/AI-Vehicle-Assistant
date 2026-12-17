@@ -9,22 +9,109 @@ import {
   ShieldCheck,
   Sparkles,
 } from "lucide-react";
-import { useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
 
 import { useAuth } from "../auth/AuthContext";
 import { ErrorBanner } from "../components/Shared";
 
+const GOOGLE_CLIENT_ID = (
+  import.meta.env.VITE_GOOGLE_CLIENT_ID as string | undefined
+)?.trim();
+
+interface GoogleAccountsId {
+  initialize: (config: {
+    client_id: string;
+    callback: (response: { credential?: string }) => void;
+  }) => void;
+  renderButton: (
+    parent: HTMLElement,
+    options: {
+      theme?: string;
+      size?: string;
+      width?: number;
+      text?: string;
+      shape?: string;
+    },
+  ) => void;
+}
+
+declare global {
+  interface Window {
+    google?: { accounts?: { id?: GoogleAccountsId } };
+  }
+}
+
 export function LoginPage() {
   const { pathname } = useLocation();
   const navigate = useNavigate();
-  const { signIn, signUp } = useAuth();
+  const { signIn, signUp, signInWithGoogle } = useAuth();
   const isRegister = pathname === "/register";
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
   const [error, setError] = useState("");
   const [submitting, setSubmitting] = useState(false);
+  const googleButtonRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (!GOOGLE_CLIENT_ID || !googleButtonRef.current) return;
+    let cancelled = false;
+
+    const initGoogleButton = () => {
+      if (cancelled || !googleButtonRef.current) return;
+      const googleId = window.google?.accounts?.id;
+      if (!googleId) return;
+      googleId.initialize({
+        client_id: GOOGLE_CLIENT_ID,
+        callback: (response) => {
+          if (!response.credential) return;
+          setError("");
+          setSubmitting(true);
+          void signInWithGoogle(response.credential)
+            .then(() => {
+              navigate("/", { replace: true });
+            })
+            .catch((reason: unknown) => {
+              setError(
+                reason instanceof Error
+                  ? reason.message
+                  : "Google sign-in failed",
+              );
+            })
+            .finally(() => {
+              setSubmitting(false);
+            });
+        },
+      });
+      googleButtonRef.current.innerHTML = "";
+      googleId.renderButton(googleButtonRef.current, {
+        theme: "outline",
+        size: "large",
+        width: 356,
+        text: isRegister ? "signup_with" : "continue_with",
+        shape: "pill",
+      });
+    };
+
+    if (window.google?.accounts?.id) {
+      initGoogleButton();
+      return () => {
+        cancelled = true;
+      };
+    }
+
+    const script = document.createElement("script");
+    script.src = "https://accounts.google.com/gsi/client";
+    script.async = true;
+    script.defer = true;
+    script.onload = initGoogleButton;
+    document.head.appendChild(script);
+
+    return () => {
+      cancelled = true;
+    };
+  }, [isRegister, navigate, signInWithGoogle]);
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -129,6 +216,15 @@ export function LoginPage() {
           </p>
 
           {error && <ErrorBanner message={error} onDismiss={() => setError("")} />}
+
+          {GOOGLE_CLIENT_ID && (
+            <>
+              <div className="google-btn-wrap" ref={googleButtonRef} />
+              <div className="auth-divider">
+                <span>or continue with email</span>
+              </div>
+            </>
+          )}
 
           <form className="form-stack" onSubmit={handleSubmit}>
             <label className="field">
