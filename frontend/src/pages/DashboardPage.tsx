@@ -46,6 +46,7 @@ import {
   StatCard,
   StatusBadge,
 } from "../components/Shared";
+import { decodeIndianPlate } from "../utils/rtoDecoder";
 
 interface DashboardData {
   summary: ExpenseSummary;
@@ -139,6 +140,9 @@ export function DashboardPage() {
     .slice(0, 4);
   const unreadCount = data?.notifications.length ?? 0;
   const forecast = data?.predictions.predictions ?? [];
+  const activePlate = activeVehicle
+    ? decodeIndianPlate(activeVehicle.registration_number)
+    : null;
 
   if (loadingVehicles && vehicles.length === 0) {
     return <LoadingState label="Finding your vehicles..." />;
@@ -181,6 +185,9 @@ export function DashboardPage() {
             </span>
             <span className="hero-chip">{activeVehicle.fuel_type}</span>
             <span className="hero-chip">{activeVehicle.registration_number}</span>
+            {activePlate?.label && (
+              <span className="hero-chip">{activePlate.label}</span>
+            )}
             <span className="hero-chip strong">
               {activeVehicle.current_odometer.toLocaleString()} km
             </span>
