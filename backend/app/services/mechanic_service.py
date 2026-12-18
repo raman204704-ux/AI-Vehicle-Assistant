@@ -1,11 +1,14 @@
+import base64
 import json
 import logging
 from datetime import datetime, timezone
 from typing import Any
 
+import httpx
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session
 
+from app.core.config import settings
 from app.models.diagnostic_message import DiagnosticMessage
 from app.models.diagnostic_session import DiagnosticSession
 from app.models.vehicle import Vehicle
@@ -71,6 +74,72 @@ SAFETY_RED_FLAGS = (
     "oil pressure light",
     "red oil light",
 )
+
+
+def analyze_vehicle_issue_image(
+    image_bytes: bytes,
+    mime_type: str,
+    vehicle: Vehicle,
+    user_question: str,
+) -> str:
+    """Use Gemini Vision to describe visible vehicle issues from an uploaded photo."""
+    gemini_key = (
+        settings.gemini_api_key.get_secret_value().strip()
+        if settings.gemini_api_key is not None
+        else ""
+    )
+    if not gemini_key:
+        raise RAGConfigurationError(
+            "Photo diagnosis requires GEMINI_API_KEY to be configured"
+        )
+
+    url = (
+        f"https://generativelanguage.googleapis.com/v1beta/models/"
+        f"{settings.gemini_ocr_model}:generateContent"
+    )
+    prompt = (
+        f"You are inspecting a photo uploaded by the owner of a "
+        f"{vehicle.year} {vehicle.manufacturer} {vehicle.model} "
+        f"({vehicle.fuel_type}, {vehicle.current_odometer} km). "
+        f"Owner note: {user_question}. "
+        "In 2-4 concise, factual sentences, describe what vehicle part, "
+        "dashboard warning light, fluid leak, wear, or damage is visible in the photo, "
+        "and mention any obvious safety red flag if present."
+    )
+    payload = {
+        "contents": [
+            {
+                "parts": [
+                    {"text": prompt},
+                    {
+                        "inline_data": {
+                            "mime_type": mime_type,
+                            "data": base64.b64encode(image_bytes).decode("ascii"),
+                        }
+                    },
+                ]
+            }
+        ]
+    }
+    try:
+        response = httpx.post(
+            url,
+            headers={"x-goog-api-key": gemini_key},
+            json=payload,
+            timeout=45.0,
+        )
+        response.raise_for_status()
+        data = response.json()
+        candidates = data.get("candidates") or []
+        parts = candidates[0]["content"]["parts"] if candidates else []
+        observation = "\n".join(
+            part.get("text", "") for part in parts if isinstance(part, dict)
+        ).strip()
+        if not observation:
+            raise RAGProviderError("Could not interpret the uploaded photo")
+        return observation
+    except (httpx.HTTPError, KeyError, IndexError, TypeError, ValueError) as error:
+        raise RAGProviderError("Photo analysis failed. Please try another image.") from error
 
 
 class MechanicNotFoundError(Exception):
@@ -253,13 +322,15 @@ class MechanicService:
         user_id: int,
         question: str,
         session_id: int | None = None,
+        display_question: str | None = None,
     ) -> dict[str, Any]:
         vehicle = self.get_vehicle(vehicle_id, user_id)
+        shown_question = (display_question or question).strip()
         if session_id is None:
             session = DiagnosticSession(
                 user_id=user_id,
                 vehicle_id=vehicle_id,
-                title=question.strip()[:255],
+                title=shown_question[:255],
                 status="active",
             )
             self.db.add(session)
@@ -273,7 +344,7 @@ class MechanicService:
             DiagnosticMessage(
                 session_id=session.id,
                 role="user",
-                content=question,
+                content=shown_question,
             )
         )
         session.updated_at = datetime.now(timezone.utc)

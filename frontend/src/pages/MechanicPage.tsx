@@ -1,12 +1,14 @@
 import {
   ArrowUpRight,
   CircleHelp,
+  ImagePlus,
   MessageSquarePlus,
   Send,
   ShieldAlert,
   Sparkles,
+  X,
 } from "lucide-react";
-import { useEffect, useRef, useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type ChangeEvent, type FormEvent } from "react";
 
 import {
   api,
@@ -32,11 +34,14 @@ export function MechanicPage() {
   const [messages, setMessages] = useState<DiagnosticMessage[]>([]);
   const [citations, setCitations] = useState<Record<number, Source[]>>({});
   const [question, setQuestion] = useState("");
+  const [photoFile, setPhotoFile] = useState<File | null>(null);
+  const [photoPreview, setPhotoPreview] = useState<string | null>(null);
   const [loadingSessions, setLoadingSessions] = useState(false);
   const [loadingMessages, setLoadingMessages] = useState(false);
   const [sending, setSending] = useState(false);
   const [error, setError] = useState("");
   const bottomRef = useRef<HTMLDivElement>(null);
+  const photoInputRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
     let cancelled = false;
@@ -106,33 +111,79 @@ export function MechanicPage() {
     setSessions(result);
   }
 
+  function clearPhoto() {
+    if (photoPreview) URL.revokeObjectURL(photoPreview);
+    setPhotoFile(null);
+    setPhotoPreview(null);
+    if (photoInputRef.current) photoInputRef.current.value = "";
+  }
+
+  function handlePhotoSelect(event: ChangeEvent<HTMLInputElement>) {
+    const selected = event.target.files?.[0];
+    if (!selected) return;
+    if (!["image/jpeg", "image/jpg", "image/png", "image/webp"].includes(selected.type)) {
+      setError("Please choose a JPEG, PNG, or WebP image.");
+      return;
+    }
+    if (selected.size > 5 * 1024 * 1024) {
+      setError("Image must be 5 MB or smaller.");
+      return;
+    }
+    if (photoPreview) URL.revokeObjectURL(photoPreview);
+    setPhotoFile(selected);
+    setPhotoPreview(URL.createObjectURL(selected));
+    setError("");
+  }
+
   async function sendQuestion(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (!activeVehicle || question.trim().length < 3) return;
-    const submittedQuestion = question.trim();
+    if (!activeVehicle) return;
+    const trimmed = question.trim();
+    if (!photoFile && trimmed.length < 3) return;
+
+    const submittedQuestion =
+      trimmed || "Please inspect this vehicle photo and tell me what might be wrong.";
+    const activePhoto = photoFile;
+    const displayOptimistic = activePhoto
+      ? `[Photo: ${activePhoto.name}]\n${submittedQuestion}`
+      : submittedQuestion;
+
     setSending(true);
     setError("");
     setQuestion("");
+    clearPhoto();
     setMessages((current) => [
       ...current,
       {
         id: -Date.now(),
         role: "user",
-        content: submittedQuestion,
+        content: displayOptimistic,
         created_at: new Date().toISOString(),
       },
     ]);
     try {
-      const result = await api<MechanicResponse>(
-        `/mechanic/vehicles/${activeVehicle.id}/ask`,
-        {
-          method: "POST",
-          body: JSON.stringify({
-            question: submittedQuestion,
-            session_id: sessionId,
-          }),
-        },
-      );
+      let result: MechanicResponse;
+      if (activePhoto) {
+        const body = new FormData();
+        body.append("file", activePhoto);
+        body.append("question", submittedQuestion);
+        if (sessionId !== null) body.append("session_id", String(sessionId));
+        result = await api<MechanicResponse>(
+          `/mechanic/vehicles/${activeVehicle.id}/ask-with-image`,
+          { method: "POST", body },
+        );
+      } else {
+        result = await api<MechanicResponse>(
+          `/mechanic/vehicles/${activeVehicle.id}/ask`,
+          {
+            method: "POST",
+            body: JSON.stringify({
+              question: submittedQuestion,
+              session_id: sessionId,
+            }),
+          },
+        );
+      }
       setSessionId(result.session_id);
       const history = await api<DiagnosticMessage[]>(
         `/mechanic/sessions/${result.session_id}/messages`,
@@ -155,10 +206,10 @@ export function MechanicPage() {
       setMessages((current) =>
         current.filter(
           (message) =>
-            !(message.id < 0 && message.content === submittedQuestion),
+            !(message.id < 0 && message.content === displayOptimistic),
         ),
       );
-      setQuestion(submittedQuestion);
+      setQuestion(trimmed);
     } finally {
       setSending(false);
     }
@@ -335,23 +386,65 @@ export function MechanicPage() {
               <div ref={bottomRef} />
             </div>
             <form className="chat-compose" onSubmit={sendQuestion}>
+              {photoPreview && photoFile && (
+                <div className="chat-photo-preview">
+                  <img src={photoPreview} alt={photoFile.name} />
+                  <div className="chat-photo-meta">
+                    <strong>{photoFile.name}</strong>
+                    <small>
+                      {(photoFile.size / 1024).toFixed(0)} KB · Ready for AI inspection
+                    </small>
+                  </div>
+                  <button
+                    type="button"
+                    className="icon-button subtle"
+                    onClick={clearPhoto}
+                    aria-label="Remove attached photo"
+                  >
+                    <X size={16} />
+                  </button>
+                </div>
+              )}
               <textarea
                 value={question}
                 onChange={(event) => setQuestion(event.target.value)}
-                placeholder="Describe the symptom or ask a question..."
+                placeholder={
+                  photoFile
+                    ? "Add a note about this photo (optional)..."
+                    : "Describe the symptom or attach a photo..."
+                }
                 rows={2}
                 maxLength={2000}
                 disabled={sending}
               />
               <div className="chat-compose-footer">
                 <span>AI suggestions can be wrong. Use a qualified mechanic for urgent issues.</span>
-                <button
-                  className="button primary send-button"
-                  disabled={sending || question.trim().length < 3}
-                  aria-label="Send message"
-                >
-                  {sending ? "Thinking..." : "Send"} <Send size={15} />
-                </button>
+                <div className="chat-compose-actions">
+                  <input
+                    ref={photoInputRef}
+                    type="file"
+                    accept="image/jpeg,image/png,image/webp"
+                    className="sr-only"
+                    aria-label="Attach vehicle problem photo"
+                    onChange={handlePhotoSelect}
+                    disabled={sending}
+                  />
+                  <button
+                    type="button"
+                    className="button secondary"
+                    disabled={sending}
+                    onClick={() => photoInputRef.current?.click()}
+                  >
+                    <ImagePlus size={15} /> Photo
+                  </button>
+                  <button
+                    className="button primary send-button"
+                    disabled={sending || (!photoFile && question.trim().length < 3)}
+                    aria-label="Send message"
+                  >
+                    {sending ? "Thinking..." : "Send"} <Send size={15} />
+                  </button>
+                </div>
               </div>
             </form>
           </section>

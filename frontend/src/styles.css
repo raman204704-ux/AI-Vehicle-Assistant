@@ -3894,3 +3894,67 @@ textarea:focus-visible {
   border-color: rgba(164, 224, 184, 0.52);
   background: rgba(47, 158, 102, 0.36);
 }
+
+
+/* --- AI Mechanic Photo Attachment Preview --- */
+
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+.chat-compose-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.chat-photo-preview {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 8px 10px;
+  margin-bottom: 10px;
+  border: 1px solid #d5e5da;
+  border-radius: 12px;
+  background: var(--green-pale);
+}
+
+.chat-photo-preview img {
+  width: 48px;
+  height: 48px;
+  border-radius: 8px;
+  object-fit: cover;
+  border: 1px solid #c3dccb;
+}
+
+.chat-photo-meta {
+  display: grid;
+  flex: 1;
+  min-width: 0;
+  gap: 2px;
+}
+
+.chat-photo-meta strong,
+.chat-photo-meta small {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.chat-photo-meta strong {
+  color: var(--green-deep);
+  font-size: 13px;
+}
+
+.chat-photo-meta small {
+  color: #4d6b5b;
+  font-size: 11.5px;
+}
