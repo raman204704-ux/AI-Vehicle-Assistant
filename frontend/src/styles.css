@@ -3813,3 +3813,39 @@ textarea:focus-visible {
 .auth-divider span {
   padding: 0 10px;
 }
+
+
+/* --- RTO Plate Decoder Badge --- */
+
+.rto-decoder-badge {
+  display: inline-flex;
+  align-items: center;
+  margin-top: 6px;
+  padding: 5px 10px;
+  border-radius: 8px;
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1.35;
+}
+
+.rto-decoder-badge.valid {
+  border: 1px solid #cbe4d3;
+  color: var(--green-deep);
+  background: var(--green-pale);
+}
+
+.rto-decoder-badge.hint {
+  border: 1px solid var(--line);
+  color: var(--muted);
+  background: var(--surface-soft);
+}
+
+.vehicle-rto-sub {
+  display: block;
+  margin-top: 2px;
+  color: var(--muted);
+  font-size: 10.5px;
+  font-weight: 500;
+  letter-spacing: 0;
+  text-transform: none;
+}

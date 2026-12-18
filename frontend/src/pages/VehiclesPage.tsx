@@ -21,6 +21,7 @@ import {
   StatusBadge,
 } from "../components/Shared";
 import { useToast } from "../components/Toast";
+import { decodeIndianPlate } from "../utils/rtoDecoder";
 
 const FUEL_TYPE_OPTIONS = [
   "Petrol",
@@ -91,6 +92,11 @@ export function VehiclesPage() {
         vehicle.registration_number.toLowerCase().includes(q),
     );
   }, [vehicles, searchQuery]);
+
+  const decodedPlate = useMemo(
+    () => decodeIndianPlate(form.registration_number),
+    [form.registration_number],
+  );
 
   function openCreate() {
     setEditing(null);
@@ -233,12 +239,25 @@ export function VehiclesPage() {
                   onChange={(event) =>
                     setForm({
                       ...form,
-                      registration_number: event.target.value,
+                      registration_number: event.target.value.toUpperCase(),
                     })
                   }
-                  placeholder="e.g. MH 01 AB 1234"
+                  placeholder="e.g. HP34AB4821"
                   required
                 />
+                {decodedPlate.normalized && (
+                  <span
+                    className={`rto-decoder-badge ${
+                      decodedPlate.isValidFormat ? "valid" : "hint"
+                    }`}
+                  >
+                    {decodedPlate.isValidFormat
+                      ? `✓ Valid plate · ${decodedPlate.label ?? decodedPlate.normalized}`
+                      : decodedPlate.label
+                        ? `Detected: ${decodedPlate.label} · Format: e.g. HP34AB4821`
+                        : "Enter standard plate (e.g. HP34AB4821 or 22BH1234AA)"}
+                  </span>
+                )}
               </label>
               <label className="field">
                 <span>Manufacturer</span>
@@ -388,6 +407,11 @@ export function VehiclesPage() {
                   <span>
                     <small>REGISTRATION</small>
                     <strong>{vehicle.registration_number}</strong>
+                    {decodeIndianPlate(vehicle.registration_number).label && (
+                      <small className="vehicle-rto-sub">
+                        {decodeIndianPlate(vehicle.registration_number).label}
+                      </small>
+                    )}
                   </span>
                 </div>
                 {!active && (
