@@ -3867,3 +3867,30 @@ textarea:focus-visible {
   letter-spacing: 0;
   text-transform: none;
 }
+
+
+/* --- PWA Install Button --- */
+
+.install-app-button {
+  display: flex;
+  width: 100%;
+  min-height: 40px;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  margin-bottom: 10px;
+  padding: 8px 12px;
+  border: 1px solid rgba(164, 224, 184, 0.32);
+  border-radius: 11px;
+  color: #e6f7eb;
+  background: rgba(47, 158, 102, 0.24);
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background-color 140ms ease, border-color 140ms ease;
+}
+
+.install-app-button:hover {
+  border-color: rgba(164, 224, 184, 0.52);
+  background: rgba(47, 158, 102, 0.36);
+}

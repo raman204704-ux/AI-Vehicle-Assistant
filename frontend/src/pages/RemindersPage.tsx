@@ -96,6 +96,11 @@ export function RemindersPage() {
   const [savingPhone, setSavingPhone] = useState(false);
   const [testingAlert, setTestingAlert] = useState(false);
   const [alertStatus, setAlertStatus] = useState("");
+  const [browserPermission, setBrowserPermission] = useState<string>(() =>
+    typeof window !== "undefined" && "Notification" in window
+      ? Notification.permission
+      : "unsupported",
+  );
   const [loading, setLoading] = useState(false);
   const [creating, setCreating] = useState(false);
   const [editing, setEditing] = useState<Reminder | null>(null);
@@ -141,6 +146,27 @@ export function RemindersPage() {
   useEffect(() => {
     setPhoneNumber(user?.phone_number ?? "");
   }, [user?.phone_number]);
+
+  async function enableBrowserNotifications() {
+    if (!("Notification" in window)) {
+      toast.error("This browser does not support notifications.");
+      return;
+    }
+    const permission = await Notification.requestPermission();
+    setBrowserPermission(permission);
+    if (permission !== "granted") {
+      toast.info("Browser notifications were not enabled.");
+      return;
+    }
+    if ("serviceWorker" in navigator) {
+      const reg = await navigator.serviceWorker.ready;
+      await reg.showNotification("Motorly Alerts Enabled", {
+        body: "You will now receive browser notifications for upcoming vehicle care.",
+        icon: "/icon-192.png",
+      });
+    }
+    toast.success("Browser notifications enabled.");
+  }
 
   async function savePhoneNumber(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -361,14 +387,28 @@ export function RemindersPage() {
         title="Email & WhatsApp alerts"
         subtitle={`Email alerts go to ${user?.email ?? "your account email"}. Add your WhatsApp number (with country code) for Twilio WhatsApp alerts.`}
         action={
-          <button
-            type="button"
-            className="button secondary"
-            disabled={testingAlert}
-            onClick={() => void sendTestAlert()}
-          >
-            {testingAlert ? "Sending..." : "Send test alert"}
-          </button>
+          <div className="live-feed-controls">
+            {browserPermission !== "unsupported" && (
+              <button
+                type="button"
+                className="button secondary"
+                onClick={() => void enableBrowserNotifications()}
+              >
+                <BellRing size={15} />
+                {browserPermission === "granted"
+                  ? "Test browser alert"
+                  : "Enable browser alerts"}
+              </button>
+            )}
+            <button
+              type="button"
+              className="button secondary"
+              disabled={testingAlert}
+              onClick={() => void sendTestAlert()}
+            >
+              {testingAlert ? "Sending..." : "Send test alert"}
+            </button>
+          </div>
         }
       >
         <form

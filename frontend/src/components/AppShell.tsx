@@ -5,6 +5,7 @@ import {
   CarFront,
   ChevronDown,
   CircleHelp,
+  Download,
   FileText,
   Gauge,
   LayoutDashboard,
@@ -35,6 +36,11 @@ interface VehicleContextValue {
   setActiveVehicleId: (id: number) => void;
   reloadVehicles: () => Promise<void>;
   loadingVehicles: boolean;
+}
+
+interface BeforeInstallPromptEvent extends Event {
+  prompt: () => Promise<void>;
+  userChoice: Promise<{ outcome: "accepted" | "dismissed" }>;
 }
 
 const VehicleContext = createContext<VehicleContextValue | null>(null);
@@ -83,6 +89,18 @@ export function AppShell() {
   const [shellError, setShellError] = useState("");
   const [mobileOpen, setMobileOpen] = useState(false);
   const [unreadCount, setUnreadCount] = useState(0);
+  const [installPrompt, setInstallPrompt] =
+    useState<BeforeInstallPromptEvent | null>(null);
+
+  useEffect(() => {
+    function handleInstallPrompt(event: Event) {
+      event.preventDefault();
+      setInstallPrompt(event as BeforeInstallPromptEvent);
+    }
+    window.addEventListener("beforeinstallprompt", handleInstallPrompt);
+    return () =>
+      window.removeEventListener("beforeinstallprompt", handleInstallPrompt);
+  }, []);
 
   const reloadVehicles = useCallback(async () => {
     setLoadingVehicles(true);
@@ -262,6 +280,20 @@ export function AppShell() {
           </nav>
 
           <div className="sidebar-bottom">
+            {installPrompt && (
+              <button
+                type="button"
+                className="install-app-button"
+                onClick={() => {
+                  void installPrompt.prompt().then(() => {
+                    setInstallPrompt(null);
+                  });
+                }}
+              >
+                <Download size={16} />
+                <span>Install Motorly app</span>
+              </button>
+            )}
             <div className="sidebar-help">
               <div className="help-mark">
                 <Activity size={17} />
