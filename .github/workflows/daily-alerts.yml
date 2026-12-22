@@ -18,7 +18,9 @@ jobs:
             echo "CRON_SECRET not set in GitHub Secrets; skipping."
             exit 0
           fi
+          curl -fsS --max-time 90 --retry 2 --retry-delay 5 \
+            https://ai-vehicle-assistant.onrender.com/health > /dev/null
           curl -fsS -X POST \
             -H "X-Cron-Secret: $CRON_SECRET" \
-            --max-time 60 \
+            --max-time 120 --retry 2 --retry-delay 5 \
             https://ai-vehicle-assistant.onrender.com/reminders/dispatch-alerts
