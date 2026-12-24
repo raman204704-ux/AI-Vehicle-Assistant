@@ -12,7 +12,10 @@ import {
   Smartphone,
   Sparkles,
 } from "lucide-react";
+import { useEffect } from "react";
 import { Link } from "react-router-dom";
+
+import { warmUpBackend } from "../api";
 
 const FEATURES = [
   {
@@ -75,6 +78,10 @@ const STEPS = [
 ];
 
 export function LandingPage() {
+  useEffect(() => {
+    warmUpBackend();
+  }, []);
+
   return (
     <div className="landing-page">
       <header className="landing-nav">

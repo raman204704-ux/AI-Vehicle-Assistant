@@ -433,3 +433,11 @@ export async function downloadDocument(documentId: number): Promise<Blob> {
 export function notifyNotificationsChanged(): void {
   window.dispatchEvent(new Event("motorly:notifications-updated"));
 }
+
+let warmedUp = false;
+
+export function warmUpBackend(): void {
+  if (warmedUp) return;
+  warmedUp = true;
+  void fetch(`${API_BASE}/health`, { method: "GET" }).catch(() => undefined);
+}
