@@ -26,6 +26,11 @@ const DocumentsPage = lazy(() =>
     default: DocumentsPage,
   })),
 );
+const LandingPage = lazy(() =>
+  import("./pages/LandingPage").then(({ LandingPage }) => ({
+    default: LandingPage,
+  })),
+);
 const ExpensesPage = lazy(() =>
   import("./pages/ExpensesPage").then(({ ExpensesPage }) => ({
     default: ExpensesPage,
@@ -74,6 +79,12 @@ function AdminRoute() {
   return user.is_admin ? <AdminPage /> : <Navigate to="/" replace />;
 }
 
+function HomeGate() {
+  const { user, loading } = useAuth();
+  if (loading) return <LoadingState label="Preparing your workspace..." />;
+  return user ? <AppShell /> : <LandingPage />;
+}
+
 export default function App() {
   return (
     <BrowserRouter>
@@ -83,9 +94,11 @@ export default function App() {
             <Routes>
               <Route path="/login" element={<PublicRoute />} />
               <Route path="/register" element={<PublicRoute />} />
+              <Route path="/" element={<HomeGate />}>
+                <Route index element={<DashboardPage />} />
+              </Route>
               <Route element={<ProtectedRoute />}>
                 <Route element={<AppShell />}>
-                  <Route index element={<DashboardPage />} />
                   <Route path="/vehicles" element={<VehiclesPage />} />
                   <Route path="/service-history" element={<ServiceHistoryPage />} />
                   <Route path="/expenses" element={<ExpensesPage />} />
