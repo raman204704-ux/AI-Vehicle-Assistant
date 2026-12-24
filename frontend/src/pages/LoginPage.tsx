@@ -1,4 +1,5 @@
 import {
+  ArrowLeft,
   ArrowRight,
   BellRing,
   Bot,
@@ -131,7 +132,7 @@ export function LoginPage() {
   return (
     <main className="auth-page auth-page-v2">
       <section className="auth-story auth-story-v2">
-        <Link className="auth-brand" to="/login">
+        <Link className="auth-brand" to="/">
           <span className="brand-mark">
             <Gauge size={21} />
           </span>
@@ -188,6 +189,9 @@ export function LoginPage() {
 
       <section className="auth-form-side auth-form-side-v2">
         <div className="auth-form-card">
+          <Link className="auth-back-link" to="/">
+            <ArrowLeft size={15} /> Back to home
+          </Link>
           <div className="auth-mode-tabs" role="tablist" aria-label="Account mode">
             <Link
               to="/login"
