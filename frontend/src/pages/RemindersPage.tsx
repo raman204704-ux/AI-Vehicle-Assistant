@@ -299,10 +299,21 @@ export function RemindersPage() {
   async function completeReminder(reminder: Reminder) {
     setError("");
     try {
-      await api<Reminder>(`/reminders/${reminder.id}/complete`, {
+      const updated = await api<Reminder>(`/reminders/${reminder.id}/complete`, {
         method: "POST",
       });
-      toast.success(`Marked "${reminder.title}" complete.`);
+      if (updated.status === "active") {
+        const nextTarget = updated.due_date
+          ? formatDate(updated.due_date)
+          : updated.due_odometer !== null
+            ? `${updated.due_odometer.toLocaleString()} km`
+            : "the next interval";
+        toast.success(
+          `Completed! Next "${updated.title}" scheduled for ${nextTarget}.`,
+        );
+      } else {
+        toast.success(`Marked "${reminder.title}" complete.`);
+      }
       await loadData();
     } catch (reason) {
       setError(
