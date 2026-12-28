@@ -315,6 +315,7 @@ export function RemindersPage() {
         toast.success(`Marked "${reminder.title}" complete.`);
       }
       await loadData();
+      notifyNotificationsChanged();
     } catch (reason) {
       setError(
         reason instanceof Error ? reason.message : "Could not complete reminder",
@@ -331,6 +332,7 @@ export function RemindersPage() {
       toast.success(`Cancelled "${cancelling.title}".`);
       setCancelling(null);
       await loadData();
+      notifyNotificationsChanged();
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : "Could not cancel reminder");
     } finally {

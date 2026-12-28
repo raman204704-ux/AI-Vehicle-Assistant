@@ -6,6 +6,7 @@ from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session
 
 from app.models.maintenance_reminder import MaintenanceReminder
+from app.models.notification import Notification
 from app.models.service_record import ServiceRecord
 from app.models.vehicle import Vehicle
 from app.schemas.reminder import ReminderCreate, ReminderUpdate
@@ -204,6 +205,7 @@ class ReminderService:
             if next_due_date is not None or next_due_odometer is not None
             else "completed"
         )
+        self._mark_reminder_notifications_read(reminder.id, user_id)
         _commit(self.db)
         self.db.refresh(reminder)
         return reminder
@@ -218,6 +220,18 @@ class ReminderService:
             raise ReminderStateError("Only active reminders can be cancelled")
         reminder.status = "cancelled"
         reminder.is_enabled = False
+        self._mark_reminder_notifications_read(reminder.id, user_id)
         _commit(self.db)
         self.db.refresh(reminder)
         return reminder
+
+    def _mark_reminder_notifications_read(
+        self,
+        reminder_id: int,
+        user_id: int,
+    ) -> None:
+        self.db.query(Notification).filter(
+            Notification.reminder_id == reminder_id,
+            Notification.user_id == user_id,
+            Notification.is_read.is_(False),
+        ).update({Notification.is_read: True}, synchronize_session=False)
