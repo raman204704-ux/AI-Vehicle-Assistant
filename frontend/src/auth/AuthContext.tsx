@@ -21,6 +21,15 @@ interface AuthContextValue {
 
 const AuthContext = createContext<AuthContextValue | null>(null);
 
+function clearOfflineApiCache(): void {
+  if ("serviceWorker" in navigator && navigator.serviceWorker.controller) {
+    navigator.serviceWorker.controller.postMessage({ type: "CLEAR_API_CACHE" });
+  }
+  if ("caches" in window) {
+    void window.caches.delete("motorly-api-v1").catch(() => undefined);
+  }
+}
+
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [user, setUser] = useState<User | null>(null);
   const [loading, setLoading] = useState(true);
@@ -43,6 +52,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     void loadProfile();
     const handleUnauthorized = () => {
+      clearOfflineApiCache();
       setUser(null);
       setLoading(false);
     };
@@ -79,6 +89,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const signOut = useCallback(() => {
     clearToken();
+    clearOfflineApiCache();
     setUser(null);
   }, []);
 

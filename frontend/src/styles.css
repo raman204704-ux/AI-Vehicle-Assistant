@@ -1063,6 +1063,20 @@ textarea:focus-visible {
   font-size: 10px;
 }
 
+.offline-banner {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0 0 14px;
+  padding: 9px 12px;
+  border: 1px solid #e7d7b8;
+  border-radius: 9px;
+  color: #7c5818;
+  background: #fffaf0;
+  font-size: 12px;
+  font-weight: 500;
+}
+
 .mobile-menu,
 .sidebar-close,
 .mobile-backdrop {

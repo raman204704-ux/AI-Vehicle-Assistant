@@ -13,6 +13,7 @@ import {
   Menu,
   ReceiptText,
   ShieldCheck,
+  WifiOff,
   Wrench,
   X,
 } from "lucide-react";
@@ -88,6 +89,7 @@ export function AppShell() {
   const [loadingVehicles, setLoadingVehicles] = useState(true);
   const [shellError, setShellError] = useState("");
   const [mobileOpen, setMobileOpen] = useState(false);
+  const [isOffline, setIsOffline] = useState(() => !navigator.onLine);
   const [unreadCount, setUnreadCount] = useState(0);
   const [installPrompt, setInstallPrompt] =
     useState<BeforeInstallPromptEvent | null>(null);
@@ -163,6 +165,17 @@ export function AppShell() {
         reloadUnread,
       );
   }, [reloadUnread, location.pathname]);
+
+  useEffect(() => {
+    const goOffline = () => setIsOffline(true);
+    const goOnline = () => setIsOffline(false);
+    window.addEventListener("offline", goOffline);
+    window.addEventListener("online", goOnline);
+    return () => {
+      window.removeEventListener("offline", goOffline);
+      window.removeEventListener("online", goOnline);
+    };
+  }, []);
 
   useEffect(() => {
     if (!mobileOpen) return;
@@ -373,6 +386,14 @@ export function AppShell() {
             </div>
           </header>
           <main className="content-area">
+            {isOffline && (
+              <div className="offline-banner" role="status">
+                <WifiOff size={15} />
+                <span>
+                  You&apos;re offline — showing last synced garage data. Editing and AI tools require an internet connection.
+                </span>
+              </div>
+            )}
             {shellError && (
               <div className="shell-error">
                 <span>{shellError}</span>
