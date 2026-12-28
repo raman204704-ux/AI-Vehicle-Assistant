@@ -1,5 +1,6 @@
 import {
   Bell,
+  BellOff,
   BellRing,
   CalendarDays,
   Check,
@@ -87,15 +88,17 @@ function toReminderInput(form: ReminderFormState): ReminderInput {
 
 export function RemindersPage() {
   const { activeVehicle } = useVehicle();
-  const { user } = useAuth();
+  const { user, updateUser } = useAuth();
   const toast = useToast();
   const activeVehicleId = activeVehicle?.id;
   const [reminders, setReminders] = useState<Reminder[]>([]);
   const [notifications, setNotifications] = useState<AppNotification[]>([]);
   const [phoneNumber, setPhoneNumber] = useState(user?.phone_number ?? "");
   const [savingPhone, setSavingPhone] = useState(false);
+  const [togglingEmailAlerts, setTogglingEmailAlerts] = useState(false);
   const [testingAlert, setTestingAlert] = useState(false);
   const [alertStatus, setAlertStatus] = useState("");
+  const emailAlertsEnabled = user?.email_alerts_enabled !== false;
   const [browserPermission, setBrowserPermission] = useState<string>(() =>
     typeof window !== "undefined" && "Notification" in window
       ? Notification.permission
@@ -178,6 +181,7 @@ export function RemindersPage() {
         method: "PATCH",
         body: JSON.stringify({ phone_number: phoneNumber.trim() || null }),
       });
+      updateUser(updated);
       setPhoneNumber(updated.phone_number ?? "");
       setAlertStatus(
         updated.phone_number
@@ -190,6 +194,33 @@ export function RemindersPage() {
       );
     } finally {
       setSavingPhone(false);
+    }
+  }
+
+  async function toggleEmailAlerts() {
+    const nextValue = !emailAlertsEnabled;
+    setTogglingEmailAlerts(true);
+    setAlertStatus("");
+    setError("");
+    try {
+      const updated = await api<User>("/auth/me", {
+        method: "PATCH",
+        body: JSON.stringify({ email_alerts_enabled: nextValue }),
+      });
+      updateUser(updated);
+      const statusMessage = nextValue
+        ? `Email alerts resumed for ${updated.email}.`
+        : "Email alerts stopped. You will no longer receive reminder or document expiry emails.";
+      setAlertStatus(statusMessage);
+      toast.success(nextValue ? "Email alerts enabled." : "Email alerts stopped.");
+    } catch (reason) {
+      setError(
+        reason instanceof Error
+          ? reason.message
+          : "Could not update email alert preference",
+      );
+    } finally {
+      setTogglingEmailAlerts(false);
     }
   }
 
@@ -209,7 +240,9 @@ export function RemindersPage() {
       setAlertStatus(
         channels.length
           ? `Test alert sent via: ${channels.join(" & ")}.`
-          : "No alert provider configured on the backend yet (add RESEND_API_KEY / SMTP or Twilio keys on Render).",
+          : !emailAlertsEnabled && !phoneNumber.trim()
+            ? "Email alerts are stopped and no WhatsApp number is saved."
+            : "No alert provider configured on the backend yet (add RESEND_API_KEY / SMTP or Twilio keys on Render).",
       );
     } catch (reason) {
       setError(
@@ -398,9 +431,26 @@ export function RemindersPage() {
 
       <Panel
         title="Email & WhatsApp alerts"
-        subtitle={`Email alerts go to ${user?.email ?? "your account email"}. Add your WhatsApp number (with country code) for Twilio WhatsApp alerts.`}
+        subtitle={
+          emailAlertsEnabled
+            ? `Email alerts are ON and go to ${user?.email ?? "your account email"}. Add your WhatsApp number (with country code) for Twilio WhatsApp alerts.`
+            : `Email alerts are STOPPED for ${user?.email ?? "your account email"}. You will still see in-app notifications here.`
+        }
         action={
           <div className="live-feed-controls">
+            <button
+              type="button"
+              className="button secondary"
+              disabled={togglingEmailAlerts}
+              onClick={() => void toggleEmailAlerts()}
+            >
+              {emailAlertsEnabled ? <BellOff size={15} /> : <Bell size={15} />}
+              {togglingEmailAlerts
+                ? "Updating..."
+                : emailAlertsEnabled
+                  ? "Stop email alerts"
+                  : "Enable email alerts"}
+            </button>
             {browserPermission !== "unsupported" && (
               <button
                 type="button"

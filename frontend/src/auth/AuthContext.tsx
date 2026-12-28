@@ -17,6 +17,7 @@ interface AuthContextValue {
   signUp: (email: string, password: string) => Promise<void>;
   signInWithGoogle: (credential: string) => Promise<void>;
   signOut: () => void;
+  updateUser: (nextUser: User) => void;
 }
 
 const AuthContext = createContext<AuthContextValue | null>(null);
@@ -99,9 +100,21 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     setUser(null);
   }, []);
 
+  const updateUser = useCallback((nextUser: User) => {
+    setUser(nextUser);
+  }, []);
+
   const value = useMemo(
-    () => ({ user, loading, signIn, signUp, signInWithGoogle, signOut }),
-    [user, loading, signIn, signUp, signInWithGoogle, signOut],
+    () => ({
+      user,
+      loading,
+      signIn,
+      signUp,
+      signInWithGoogle,
+      signOut,
+      updateUser,
+    }),
+    [user, loading, signIn, signUp, signInWithGoogle, signOut, updateUser],
   );
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
 }

@@ -136,12 +136,18 @@ def update_profile(
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ) -> User:
-    cleaned_phone = (
-        payload.phone_number.strip()
-        if payload.phone_number and payload.phone_number.strip()
-        else None
-    )
-    current_user.phone_number = cleaned_phone
+    if "phone_number" in payload.model_fields_set:
+        cleaned_phone = (
+            payload.phone_number.strip()
+            if payload.phone_number and payload.phone_number.strip()
+            else None
+        )
+        current_user.phone_number = cleaned_phone
+    if (
+        "email_alerts_enabled" in payload.model_fields_set
+        and payload.email_alerts_enabled is not None
+    ):
+        current_user.email_alerts_enabled = payload.email_alerts_enabled
     db.commit()
     db.refresh(current_user)
     return current_user

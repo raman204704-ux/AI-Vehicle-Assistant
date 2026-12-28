@@ -9,6 +9,7 @@ export interface User {
   phone_number?: string | null;
   is_active: boolean;
   is_admin?: boolean;
+  email_alerts_enabled?: boolean;
 }
 
 export interface AdminStats {

@@ -178,7 +178,12 @@ def send_whatsapp_alert(to_phone: str, message: str) -> bool:
 
 
 def send_user_alert(user: User, subject: str, body: str) -> dict[str, bool]:
-    email_sent = send_email_alert(user.email, subject, body) if user.email else False
+    email_allowed = bool(getattr(user, "email_alerts_enabled", True))
+    email_sent = (
+        send_email_alert(user.email, subject, body)
+        if user.email and email_allowed
+        else False
+    )
     whatsapp_sent = (
         send_whatsapp_alert(user.phone_number, f"{subject}\n\n{body}")
         if user.phone_number

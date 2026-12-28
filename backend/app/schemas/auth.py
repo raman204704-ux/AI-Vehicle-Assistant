@@ -17,12 +17,14 @@ class UserResponse(BaseModel):
     phone_number: str | None = None
     is_active: bool
     is_admin: bool = False
+    email_alerts_enabled: bool = True
 
     model_config = ConfigDict(from_attributes=True)
 
 
 class UserProfileUpdate(BaseModel):
     phone_number: str | None = Field(default=None, max_length=30)
+    email_alerts_enabled: bool | None = None
 
 
 class GoogleLoginRequest(BaseModel):
