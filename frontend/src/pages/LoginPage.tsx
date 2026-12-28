@@ -58,6 +58,7 @@ export function LoginPage() {
 
   useEffect(() => {
     warmUpBackend();
+    void import("./DashboardPage").catch(() => undefined);
   }, []);
 
   useEffect(() => {

@@ -62,12 +62,15 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, [loadProfile]);
 
   const signIn = useCallback(async (email: string, password: string) => {
-    const token = await api<{ access_token: string }>("/auth/login", {
-      method: "POST",
-      body: new URLSearchParams({ username: email, password }),
-    });
+    const token = await api<{ access_token: string; user?: User | null }>(
+      "/auth/login",
+      {
+        method: "POST",
+        body: new URLSearchParams({ username: email, password }),
+      },
+    );
     saveToken(token.access_token);
-    setUser(await api<User>("/auth/me"));
+    setUser(token.user ?? (await api<User>("/auth/me")));
   }, []);
 
   const signUp = useCallback(async (email: string, password: string) => {
@@ -79,12 +82,15 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, [signIn]);
 
   const signInWithGoogle = useCallback(async (credential: string) => {
-    const token = await api<{ access_token: string }>("/auth/google", {
-      method: "POST",
-      body: JSON.stringify({ credential }),
-    });
+    const token = await api<{ access_token: string; user?: User | null }>(
+      "/auth/google",
+      {
+        method: "POST",
+        body: JSON.stringify({ credential }),
+      },
+    );
     saveToken(token.access_token);
-    setUser(await api<User>("/auth/me"));
+    setUser(token.user ?? (await api<User>("/auth/me")));
   }, []);
 
   const signOut = useCallback(() => {

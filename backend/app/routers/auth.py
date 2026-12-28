@@ -51,7 +51,8 @@ def login(
         )
 
     return TokenResponse(
-        access_token=create_access_token(data={"sub": str(user.id)})
+        access_token=create_access_token(data={"sub": str(user.id)}),
+        user=UserResponse.model_validate(user),
     )
 
 
@@ -119,7 +120,8 @@ def google_login(
         )
 
     return TokenResponse(
-        access_token=create_access_token(data={"sub": str(user.id)})
+        access_token=create_access_token(data={"sub": str(user.id)}),
+        user=UserResponse.model_validate(user),
     )
 
 
