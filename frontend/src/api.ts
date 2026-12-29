@@ -323,7 +323,28 @@ export interface AssistantResponse {
   sources: Source[];
   documents_retrieved: number;
   documents_indexed: number;
+  cached?: boolean;
   generated_at: string;
+}
+
+export interface StreamStatusEvent {
+  stage: string;
+  message: string;
+}
+
+export interface StreamSourcesEvent {
+  sources: Source[];
+  documents_retrieved: number;
+  documents_indexed: number;
+  cached?: boolean;
+}
+
+export interface SseHandlers<TDone = Record<string, unknown>> {
+  onStatus?: (event: StreamStatusEvent) => void;
+  onSources?: (event: StreamSourcesEvent) => void;
+  onDelta?: (text: string) => void;
+  onDone?: (payload: TDone) => void;
+  onError?: (message: string) => void;
 }
 
 export interface MechanicResponse {
@@ -473,6 +494,113 @@ export async function api<T>(
     );
   }
   return payload as T;
+}
+
+export async function streamSse<TDone = Record<string, unknown>>(
+  path: string,
+  body: unknown,
+  handlers: SseHandlers<TDone>,
+  signal?: AbortSignal,
+  _retried = false,
+): Promise<void> {
+  const response = await fetch(`${API_BASE}${path}`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json", Accept: "text/event-stream" },
+    body: JSON.stringify(body),
+    credentials: "include",
+    signal,
+  });
+
+  if (response.status === 401 && !_retried && (await attemptSessionRefresh())) {
+    return streamSse<TDone>(path, body, handlers, signal, true);
+  }
+
+  if (!response.ok) {
+    const payload: unknown = await response.json().catch(() => null);
+    const detail = readErrorDetail(payload);
+    if (response.status === 401) {
+      clearToken();
+      window.dispatchEvent(new Event("motorly:unauthorized"));
+    }
+    throw new Error(detail ?? `Request failed with status ${response.status}`);
+  }
+
+  if (!response.body) {
+    throw new Error("Streaming is not supported by this browser.");
+  }
+
+  const reader = response.body.getReader();
+  const decoder = new TextDecoder();
+  let buffer = "";
+  let streamError: string | null = null;
+
+  const dispatchFrame = (rawFrame: string) => {
+    const lines = rawFrame.split(/\r?\n/);
+    let eventName = "message";
+    const dataLines: string[] = [];
+    for (const line of lines) {
+      if (line.startsWith("event:")) {
+        eventName = line.slice(6).trim();
+      } else if (line.startsWith("data:")) {
+        dataLines.push(line.slice(5).trimStart());
+      }
+    }
+    if (!dataLines.length) return;
+    const rawData = dataLines.join("\n");
+    let parsed: Record<string, unknown>;
+    try {
+      parsed = JSON.parse(rawData) as Record<string, unknown>;
+    } catch {
+      return;
+    }
+
+    if (eventName === "status") {
+      handlers.onStatus?.({
+        stage: String(parsed.stage ?? ""),
+        message: String(parsed.message ?? ""),
+      });
+    } else if (eventName === "sources") {
+      handlers.onSources?.({
+        sources: Array.isArray(parsed.sources) ? (parsed.sources as Source[]) : [],
+        documents_retrieved: Number(parsed.documents_retrieved ?? 0),
+        documents_indexed: Number(parsed.documents_indexed ?? 0),
+        cached: Boolean(parsed.cached),
+      });
+    } else if (eventName === "delta") {
+      if (typeof parsed.text === "string" && parsed.text) {
+        handlers.onDelta?.(parsed.text);
+      }
+    } else if (eventName === "done") {
+      handlers.onDone?.(parsed as TDone);
+    } else if (eventName === "error") {
+      const message =
+        typeof parsed.detail === "string"
+          ? parsed.detail
+          : "Streaming request failed";
+      streamError = message;
+      handlers.onError?.(message);
+    }
+  };
+
+  while (true) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    buffer += decoder.decode(value, { stream: true });
+    let boundaryIndex = buffer.indexOf("\n\n");
+    while (boundaryIndex !== -1) {
+      const frame = buffer.slice(0, boundaryIndex);
+      buffer = buffer.slice(boundaryIndex + 2);
+      if (frame.trim()) dispatchFrame(frame);
+      boundaryIndex = buffer.indexOf("\n\n");
+    }
+  }
+  buffer += decoder.decode();
+  if (buffer.trim()) {
+    dispatchFrame(buffer);
+  }
+  if (streamError) {
+    throw new Error(streamError);
+  }
 }
 
 export async function downloadDocument(documentId: number): Promise<Blob> {

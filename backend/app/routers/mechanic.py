@@ -1,6 +1,9 @@
+import json
 import logging
+from collections.abc import Iterator
 
 from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile, status
+from fastapi.responses import StreamingResponse
 from sqlalchemy.orm import Session
 
 from app.core.dependencies import get_current_user
@@ -63,6 +66,61 @@ def ask_mechanic(
             status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
             detail=str(error),
         ) from error
+
+
+def _format_sse(event: str, data: dict) -> str:
+    return f"event: {event}\ndata: {json.dumps(data, ensure_ascii=False, default=str)}\n\n"
+
+
+@router.post(
+    "/vehicles/{vehicle_id}/ask/stream",
+    dependencies=[Depends(rate_limit("ai_mechanic", limit=10, window_seconds=60))],
+)
+def ask_mechanic_stream(
+    vehicle_id: int,
+    request: MechanicQuestion,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+    rag_service: RAGService = Depends(get_rag_service),
+) -> StreamingResponse:
+    service = MechanicService(db, rag_service)
+    try:
+        prepared = service.prepare_mechanic_turn(
+            vehicle_id=vehicle_id,
+            user_id=current_user.id,
+            question=request.question,
+            session_id=request.session_id,
+        )
+    except MechanicNotFoundError as error:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail=str(error),
+        ) from error
+
+    db_bind = db.get_bind()
+
+    def event_stream() -> Iterator[str]:
+        with Session(bind=db_bind) as stream_db:
+            stream_service = MechanicService(stream_db, rag_service)
+            try:
+                for event in stream_service.stream_prepared_turn(prepared):
+                    yield _format_sse(str(event["event"]), dict(event["data"]))
+            except RAGError as error:
+                logger.warning("Streaming AI mechanic request failed: %s", error)
+                yield _format_sse("error", {"detail": str(error)})
+            except Exception:
+                logger.exception("Unexpected streaming AI mechanic error")
+                yield _format_sse("error", {"detail": "Could not complete mechanic response"})
+
+    return StreamingResponse(
+        event_stream(),
+        media_type="text/event-stream",
+        headers={
+            "Cache-Control": "no-cache, no-transform",
+            "Connection": "keep-alive",
+            "X-Accel-Buffering": "no",
+        },
+    )
 
 
 _ALLOWED_IMAGE_TYPES = {

@@ -1,8 +1,8 @@
-import { ArrowUpRight, Bot, BookOpenCheck, Send, Sparkles } from "lucide-react";
+import { ArrowUpRight, Bot, BookOpenCheck, Send, Sparkles, Zap } from "lucide-react";
 import { useState, type FormEvent } from "react";
 import ReactMarkdown from "react-markdown";
 
-import { api, type AssistantResponse, type Source } from "../api";
+import { api, streamSse, type AssistantResponse, type Source } from "../api";
 import { useVehicle } from "../components/AppShell";
 import {
   ErrorBanner,
@@ -50,33 +50,81 @@ export function AssistantPage() {
   const [engine, setEngine] = useState("");
   const [market, setMarket] = useState("");
   const [answer, setAnswer] = useState<AssistantResponse | null>(null);
+  const [statusMessage, setStatusMessage] = useState("");
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
 
   async function ask(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (!activeVehicle) return;
+    const trimmedQuestion = question.trim();
+    const trimmedEngine = engine.trim() || null;
+    const trimmedMarket = market.trim() || null;
+    const payload = {
+      question: trimmedQuestion,
+      engine: trimmedEngine,
+      market: trimmedMarket,
+    };
+
     setLoading(true);
     setError("");
+    setStatusMessage("Connecting to assistant...");
     setAnswer(null);
+
     try {
-      const result = await api<AssistantResponse>(
-        `/assistant/vehicles/${activeVehicle.id}/ask`,
+      let receivedDone = false;
+      await streamSse<AssistantResponse>(
+        `/assistant/vehicles/${activeVehicle.id}/ask/stream`,
+        payload,
         {
-          method: "POST",
-          body: JSON.stringify({
-            question: question.trim(),
-            engine: engine.trim() || null,
-            market: market.trim() || null,
-          }),
+          onStatus: (evt) => {
+            if (evt.message) setStatusMessage(evt.message);
+          },
+          onSources: (evt) => {
+            setAnswer((current) => ({
+              question: trimmedQuestion,
+              answer: current?.answer ?? "",
+              sources: evt.sources,
+              documents_retrieved: evt.documents_retrieved,
+              documents_indexed: evt.documents_indexed,
+              cached: evt.cached ?? false,
+              generated_at: new Date().toISOString(),
+            }));
+          },
+          onDelta: (chunk) => {
+            setStatusMessage("");
+            setAnswer((current) => ({
+              question: trimmedQuestion,
+              answer: (current?.answer ?? "") + chunk,
+              sources: current?.sources ?? [],
+              documents_retrieved: current?.documents_retrieved ?? 0,
+              documents_indexed: current?.documents_indexed ?? 0,
+              cached: current?.cached ?? false,
+              generated_at: current?.generated_at ?? new Date().toISOString(),
+            }));
+          },
+          onDone: (finalPayload) => {
+            receivedDone = true;
+            setStatusMessage("");
+            setAnswer(finalPayload);
+          },
         },
       );
-      setAnswer(result);
+
+      if (!receivedDone) {
+        const fallback = await api<AssistantResponse>(
+          `/assistant/vehicles/${activeVehicle.id}/ask`,
+          { method: "POST", body: JSON.stringify(payload) },
+        );
+        setAnswer(fallback);
+      }
     } catch (reason) {
       setError(
         reason instanceof Error ? reason.message : "The assistant could not answer",
       );
+      setAnswer((current) => (current?.answer ? current : null));
     } finally {
+      setStatusMessage("");
       setLoading(false);
     }
   }
@@ -157,7 +205,7 @@ export function AssistantPage() {
                 className="button primary wide"
                 disabled={loading || question.trim().length < 5}
               >
-                {loading ? "Searching trusted sources..." : "Find an answer"}
+                {loading ? (statusMessage || "Streaming answer...") : "Find an answer"}
                 {!loading && <Send size={16} />}
               </button>
               <p className="form-note">
@@ -173,19 +221,27 @@ export function AssistantPage() {
           subtitle="Vehicle-specific context, with source links"
           className="assistant-answer-panel"
         >
-          {loading ? (
+          {loading && !answer?.answer ? (
             <div className="assistant-loading">
-              <LoadingState label="Looking for relevant vehicle information..." />
-              <p>We’re checking available sources before putting together a response.</p>
+              <LoadingState
+                label={statusMessage || "Looking for relevant vehicle information..."}
+              />
+              <p>We’re checking available sources and will stream the response as it’s written.</p>
             </div>
           ) : answer ? (
             <div className="answer-content">
               <div className="answer-question">
                 <span><BookOpenCheck size={16} /></span>
                 <p>{answer.question}</p>
+                {answer.cached && (
+                  <span className="cache-badge" title="Served from instant query cache">
+                    <Zap size={12} /> Cached
+                  </span>
+                )}
               </div>
               <div className="answer-body">
                 <ReactMarkdown>{answer.answer}</ReactMarkdown>
+                {loading && <span className="stream-cursor" aria-hidden="true" />}
               </div>
               <div className="answer-sources">
                 <div className="subsection-heading">
@@ -198,7 +254,8 @@ export function AssistantPage() {
                 <SourceList sources={answer.sources} />
               </div>
               <p className="footnote">
-                Retrieved {new Date(answer.generated_at).toLocaleString()} ·{" "}
+                {answer.cached ? "Instant cached answer · " : "Retrieved "}
+                {new Date(answer.generated_at).toLocaleString()} ·{" "}
                 {answer.documents_retrieved} passages considered
               </p>
             </div>

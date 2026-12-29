@@ -1012,6 +1012,50 @@ textarea:focus-visible {
   font-size: 0.92em;
 }
 
+.cache-badge {
+  margin-left: auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 3px 8px;
+  border-radius: 999px;
+  background: #e8f5ee;
+  color: #1f6a45;
+  font-size: 0.72rem;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.stream-cursor {
+  display: inline-block;
+  width: 7px;
+  height: 1.05em;
+  margin-left: 3px;
+  vertical-align: text-bottom;
+  background: #2f805c;
+  border-radius: 2px;
+  animation: stream-blink 0.9s steps(2, start) infinite;
+}
+
+@keyframes stream-blink {
+  to {
+    opacity: 0;
+  }
+}
+
+.stream-status-bubble {
+  font-size: 0.84rem;
+  color: #465d53;
+}
+
+.stream-status-bubble span {
+  width: auto !important;
+  height: auto !important;
+  border-radius: 0 !important;
+  background: transparent !important;
+  animation: none !important;
+}
+
 .status-badge.upcoming,
 .status-badge.due-soon,
 .status-badge.processing {

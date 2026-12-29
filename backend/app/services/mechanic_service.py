@@ -1,4 +1,5 @@
 import base64
+from collections.abc import Iterator
 import json
 import logging
 from datetime import datetime, timezone
@@ -399,4 +400,117 @@ class MechanicService:
             "answer": assistant_message.content,
             "sources": sources,
             "created_at": assistant_message.created_at,
+        }
+
+    def prepare_mechanic_turn(
+        self,
+        vehicle_id: int,
+        user_id: int,
+        question: str,
+        session_id: int | None = None,
+        display_question: str | None = None,
+    ) -> dict[str, Any]:
+        vehicle = self.get_vehicle(vehicle_id, user_id)
+        shown_question = (display_question or question).strip()
+        if session_id is None:
+            session = DiagnosticSession(
+                user_id=user_id,
+                vehicle_id=vehicle_id,
+                title=shown_question[:255],
+                status="active",
+            )
+            self.db.add(session)
+            self.db.flush()
+            history: list[dict[str, str]] = []
+        else:
+            session = self.get_session(session_id, vehicle_id, user_id)
+            history = self.get_history(session.id)
+
+        user_message = DiagnosticMessage(
+            session_id=session.id,
+            role="user",
+            content=shown_question,
+        )
+        self.db.add(user_message)
+        session.updated_at = datetime.now(timezone.utc)
+        self._commit()
+        self.db.refresh(session)
+        self.db.refresh(user_message)
+
+        return {
+            "session_id": session.id,
+            "user_message_id": user_message.id,
+            "history": history,
+            "vehicle_context": build_vehicle_context(self.db, vehicle),
+            "safety_critical": self._is_safety_critical(question, history),
+            "diagnostic_question": self._build_diagnostic_question(history, question),
+            "search_query": self._build_search_query(history, question),
+        }
+
+    def stream_prepared_turn(
+        self,
+        prepared: dict[str, Any],
+    ) -> Iterator[dict[str, Any]]:
+        session_id = int(prepared["session_id"])
+        if prepared["safety_critical"]:
+            yield {
+                "event": "status",
+                "data": {"stage": "safety", "message": "Safety guidance ready"},
+            }
+            yield {
+                "event": "sources",
+                "data": {"sources": [], "documents_retrieved": 0, "documents_indexed": 0, "cached": False},
+            }
+            yield {"event": "delta", "data": {"text": SAFETY_CRITICAL_ANSWER}}
+            answer = SAFETY_CRITICAL_ANSWER
+            sources: list[dict[str, Any]] = []
+        else:
+            if self.rag_service is None:
+                raise RAGConfigurationError(
+                    "The vehicle troubleshooting service is not configured"
+                )
+            final_data: dict[str, Any] | None = None
+            for event in self.rag_service.ask_stream(
+                question=prepared["diagnostic_question"],
+                vehicle=prepared["vehicle_context"],
+                assistant_instructions=MECHANIC_INSTRUCTIONS,
+                search_query=prepared["search_query"],
+            ):
+                if event["event"] == "done":
+                    final_data = dict(event["data"])
+                    continue
+                yield event
+            if final_data is None:
+                raise RAGProviderError("The AI mechanic returned an empty answer")
+            answer = str(final_data.get("answer", "")).strip()
+            sources = list(final_data.get("sources") or [])
+            if not answer:
+                raise RAGProviderError("The AI mechanic returned an empty answer")
+
+        session = (
+            self.db.query(DiagnosticSession)
+            .filter(DiagnosticSession.id == session_id)
+            .first()
+        )
+        assistant_message = DiagnosticMessage(
+            session_id=session_id,
+            role="assistant",
+            content=answer,
+        )
+        self.db.add(assistant_message)
+        if session is not None:
+            session.updated_at = datetime.now(timezone.utc)
+        self._commit()
+        self.db.refresh(assistant_message)
+
+        yield {
+            "event": "done",
+            "data": {
+                "session_id": session_id,
+                "assistant_message_id": assistant_message.id,
+                "answer": assistant_message.content,
+                "sources": sources,
+                "cached": False,
+                "created_at": assistant_message.created_at.isoformat(),
+            },
         }

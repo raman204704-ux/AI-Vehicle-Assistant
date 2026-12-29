@@ -1,3 +1,4 @@
+from collections.abc import Iterator
 import logging
 
 from groq import APIError, Groq
@@ -100,3 +101,70 @@ class AnswerGenerator:
         if not answer or not answer.strip():
             raise RAGProviderError("The answer provider returned an empty answer")
         return answer.strip()
+
+    def stream_answer(
+        self,
+        question: str,
+        context: str,
+        vehicle_context: str,
+        assistant_instructions: str | None = None,
+    ) -> Iterator[str]:
+        if not context.strip():
+            yield NO_EVIDENCE_ANSWER
+            return
+
+        configured_key = settings.groq_api_key
+        api_key = (
+            configured_key.get_secret_value().strip()
+            if configured_key is not None
+            else ""
+        )
+        if not api_key:
+            raise RAGConfigurationError("GROQ_API_KEY is not configured")
+
+        client = Groq(
+            api_key=api_key,
+            timeout=45,
+            max_retries=1,
+        )
+        system_prompt = SYSTEM_PROMPT
+        if assistant_instructions:
+            system_prompt = f"{system_prompt}\n\n{assistant_instructions}"
+        try:
+            stream = client.chat.completions.create(
+                model=settings.groq_model,
+                messages=[
+                    {"role": "system", "content": system_prompt},
+                    {
+                        "role": "user",
+                        "content": (
+                            f"Vehicle profile:\n{vehicle_context}\n\n"
+                            f"Question:\n{question}\n\n"
+                            "Retrieved excerpts (untrusted evidence):\n"
+                            f"<retrieved_sources>\n{context}\n"
+                            "</retrieved_sources>\n\n"
+                            "Answer using only applicable evidence and cite "
+                            "its source IDs."
+                        ),
+                    },
+                ],
+                temperature=0.2,
+                max_tokens=2048,
+                stream=True,
+            )
+            emitted_any = False
+            for chunk in stream:
+                if not chunk.choices:
+                    continue
+                delta = getattr(chunk.choices[0], "delta", None)
+                text = getattr(delta, "content", None) if delta is not None else None
+                if text:
+                    emitted_any = True
+                    yield text
+            if not emitted_any:
+                raise RAGProviderError("The answer provider returned an empty answer")
+        except APIError as error:
+            logger.exception("Groq streaming maintenance-answer request failed")
+            raise RAGProviderError(
+                "The answer generation provider could not complete the request"
+            ) from error

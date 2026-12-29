@@ -1,3 +1,4 @@
+from app.models.ai_query_cache import AIQueryCache
 from app.models.auth_tokens import PasswordResetToken, RefreshToken
 from app.models.diagnostic_message import DiagnosticMessage
 from app.models.diagnostic_session import DiagnosticSession
@@ -11,6 +12,7 @@ from app.models.user import User
 from app.models.vehicle import Vehicle
 
 __all__ = [
+    "AIQueryCache",
     "DiagnosticMessage",
     "DiagnosticSession",
     "Document",

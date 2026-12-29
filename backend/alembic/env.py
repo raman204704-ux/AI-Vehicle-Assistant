@@ -5,6 +5,7 @@ from alembic import context
 from app.core.config import settings
 from app.database.connection import Base, engine
 from app.models import (
+    AIQueryCache,
     Document,
     Expense,
     MaintenanceRule,

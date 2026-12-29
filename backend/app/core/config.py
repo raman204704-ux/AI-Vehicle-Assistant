@@ -41,6 +41,7 @@ class Settings(BaseSettings):
     rag_result_limit: int = Field(default=5, gt=0, le=10)
     rag_max_context_characters: int = Field(default=24000, gt=0)
     rag_cache_ttl_days: int = Field(default=30, gt=0)
+    ai_query_cache_ttl_hours: int = Field(default=168, gt=0)
     rag_max_cosine_distance: float = Field(default=0.65, gt=0, le=2)
     low_memory_mode: bool = False
     ocr_lang: str = "en"

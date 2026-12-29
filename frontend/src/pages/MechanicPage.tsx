@@ -13,6 +13,7 @@ import ReactMarkdown from "react-markdown";
 
 import {
   api,
+  streamSse,
   type DiagnosticMessage,
   type DiagnosticSession,
   type MechanicResponse,
@@ -40,6 +41,7 @@ export function MechanicPage() {
   const [loadingSessions, setLoadingSessions] = useState(false);
   const [loadingMessages, setLoadingMessages] = useState(false);
   const [sending, setSending] = useState(false);
+  const [streamStatus, setStreamStatus] = useState("");
   const [error, setError] = useState("");
   const bottomRef = useRef<HTMLDivElement>(null);
   const photoInputRef = useRef<HTMLInputElement>(null);
@@ -155,57 +157,122 @@ export function MechanicPage() {
       : submittedQuestion;
 
     setSending(true);
+    setStreamStatus(activePhoto ? "Inspecting uploaded photo..." : "Connecting to AI mechanic...");
     setError("");
     setQuestion("");
     clearPhoto();
+    const optimisticUserId = -Date.now();
+    const tempAssistantId = optimisticUserId - 1;
     setMessages((current) => [
       ...current,
       {
-        id: -Date.now(),
+        id: optimisticUserId,
         role: "user",
         content: displayOptimistic,
         created_at: new Date().toISOString(),
       },
     ]);
     try {
-      let result: MechanicResponse;
       if (activePhoto) {
         const body = new FormData();
         body.append("file", activePhoto);
         body.append("question", submittedQuestion);
         if (sessionId !== null) body.append("session_id", String(sessionId));
-        result = await api<MechanicResponse>(
+        const result = await api<MechanicResponse>(
           `/mechanic/vehicles/${activeVehicle.id}/ask-with-image`,
           { method: "POST", body },
         );
+        skipFetchSessionIdRef.current = result.session_id;
+        setSessionId(result.session_id);
+        const history = await api<DiagnosticMessage[]>(
+          `/mechanic/sessions/${result.session_id}/messages`,
+        );
+        setMessages(history);
+        const lastAssistant = history
+          .filter((message) => message.role === "assistant")
+          .at(-1);
+        if (lastAssistant && result.sources.length) {
+          setCitations((current) => ({
+            ...current,
+            [lastAssistant.id]: result.sources,
+          }));
+        }
+        await refreshSessions(activeVehicle.id);
       } else {
-        result = await api<MechanicResponse>(
-          `/mechanic/vehicles/${activeVehicle.id}/ask`,
+        let streamedSources: Source[] = [];
+        let receivedDone = false;
+        await streamSse<MechanicResponse & { assistant_message_id?: number }>(
+          `/mechanic/vehicles/${activeVehicle.id}/ask/stream`,
           {
-            method: "POST",
-            body: JSON.stringify({
-              question: submittedQuestion,
-              session_id: sessionId,
-            }),
+            question: submittedQuestion,
+            session_id: sessionId,
+          },
+          {
+            onStatus: (evt) => {
+              if (evt.message) setStreamStatus(evt.message);
+            },
+            onSources: (evt) => {
+              streamedSources = evt.sources;
+            },
+            onDelta: (chunk) => {
+              setStreamStatus("");
+              setMessages((current) => {
+                const exists = current.some((m) => m.id === tempAssistantId);
+                if (!exists) {
+                  return [
+                    ...current,
+                    {
+                      id: tempAssistantId,
+                      role: "assistant",
+                      content: chunk,
+                      created_at: new Date().toISOString(),
+                    },
+                  ];
+                }
+                return current.map((m) =>
+                  m.id === tempAssistantId
+                    ? { ...m, content: m.content + chunk }
+                    : m,
+                );
+              });
+            },
+            onDone: (finalPayload) => {
+              receivedDone = true;
+              setStreamStatus("");
+              const finalAssistantId =
+                finalPayload.assistant_message_id ?? tempAssistantId;
+              skipFetchSessionIdRef.current = finalPayload.session_id;
+              setSessionId(finalPayload.session_id);
+              setMessages((current) => {
+                const exists = current.some((m) => m.id === tempAssistantId);
+                const finalMessage: DiagnosticMessage = {
+                  id: finalAssistantId,
+                  role: "assistant",
+                  content: finalPayload.answer,
+                  created_at: finalPayload.created_at,
+                };
+                return exists
+                  ? current.map((m) =>
+                      m.id === tempAssistantId ? finalMessage : m,
+                    )
+                  : [...current, finalMessage];
+              });
+              const finalSources = finalPayload.sources.length
+                ? finalPayload.sources
+                : streamedSources;
+              if (finalSources.length) {
+                setCitations((current) => ({
+                  ...current,
+                  [finalAssistantId]: finalSources,
+                }));
+              }
+            },
           },
         );
+        if (receivedDone) {
+          await refreshSessions(activeVehicle.id);
+        }
       }
-      skipFetchSessionIdRef.current = result.session_id;
-      setSessionId(result.session_id);
-      const history = await api<DiagnosticMessage[]>(
-        `/mechanic/sessions/${result.session_id}/messages`,
-      );
-      setMessages(history);
-      const lastAssistant = history
-        .filter((message) => message.role === "assistant")
-        .at(-1);
-      if (lastAssistant && result.sources.length) {
-        setCitations((current) => ({
-          ...current,
-          [lastAssistant.id]: result.sources,
-        }));
-      }
-      await refreshSessions(activeVehicle.id);
     } catch (reason) {
       setError(
         reason instanceof Error ? reason.message : "The mechanic assistant is unavailable",
@@ -213,11 +280,12 @@ export function MechanicPage() {
       setMessages((current) =>
         current.filter(
           (message) =>
-            !(message.id < 0 && message.content === displayOptimistic),
+            message.id !== optimisticUserId && message.id !== tempAssistantId,
         ),
       );
       setQuestion(trimmed);
     } finally {
+      setStreamStatus("");
       setSending(false);
     }
   }
@@ -386,7 +454,15 @@ export function MechanicPage() {
                   </div>
                 </div>
               )}
-              {sending && (
+              {sending && streamStatus && (
+                <div className="chat-thinking">
+                  <span className="message-avatar"><Sparkles size={14} /></span>
+                  <div className="thinking-bubble stream-status-bubble">
+                    <span>{streamStatus}</span>
+                  </div>
+                </div>
+              )}
+              {sending && !streamStatus && !messages.some((m) => m.id < 0 && m.role === "assistant") && (
                 <div className="chat-thinking">
                   <span className="message-avatar"><Sparkles size={14} /></span>
                   <div className="thinking-bubble">

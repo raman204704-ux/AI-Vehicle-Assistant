@@ -42,4 +42,5 @@ class AssistantResponse(BaseModel):
     sources: list[SourceResponse]
     documents_retrieved: int = Field(ge=0)
     documents_indexed: int = Field(ge=0)
+    cached: bool = False
     generated_at: datetime

@@ -2,6 +2,7 @@ import ipaddress
 import json
 import logging
 import re
+from collections.abc import Iterator
 from datetime import datetime, timezone
 from typing import Any
 from urllib.parse import urlsplit
@@ -633,4 +634,157 @@ class RAGService:
             "documents_retrieved": retrieved_count,
             "documents_indexed": indexed_count,
             "generated_at": datetime.now(timezone.utc),
+        }
+
+    def ask_stream(
+        self,
+        question: str,
+        vehicle: dict[str, Any],
+        assistant_instructions: str | None = None,
+        search_query: str | None = None,
+    ) -> Iterator[dict[str, Any]]:
+        retrieval_question = search_query or question
+        yield {
+            "event": "status",
+            "data": {
+                "stage": "searching",
+                "message": "Searching official manuals and trusted sources...",
+            },
+        }
+        search_queries = self._build_search_queries(retrieval_question, vehicle)
+        search_results = self.web_search.search_many(search_queries)
+        documents = self._extract_documents(
+            search_results,
+            vehicle["manufacturer"],
+            vehicle=vehicle,
+        )
+
+        retrieval_query = " ".join(
+            part
+            for part in (
+                retrieval_question,
+                vehicle["manufacturer"],
+                vehicle["model"],
+                str(vehicle["year"]),
+                vehicle["fuel_type"],
+                vehicle.get("engine") or "",
+                vehicle.get("market") or "",
+            )
+            if part
+        )
+
+        if settings.low_memory_mode:
+            indexed_count = 0
+            reranked, retrieved_count = self._lightweight_rank(
+                retrieval_query,
+                documents,
+                self.chunker,
+                top_k=settings.rag_result_limit,
+            )
+        else:
+            yield {
+                "event": "status",
+                "data": {
+                    "stage": "indexing",
+                    "message": "Indexing and ranking matching vehicle passages...",
+                },
+            }
+            indexed_count = self._index_documents(documents, vehicle)
+            retrieved = self.retrieval.retrieve(
+                query=retrieval_query,
+                vehicle=vehicle,
+                limit=settings.rag_retrieval_limit,
+            )
+            retrieved_count = len(retrieved)
+            reranked = self.reranker.rerank(
+                retrieval_query,
+                retrieved,
+                top_k=settings.rag_result_limit,
+            )
+
+        reranked = sorted(
+            reranked,
+            key=lambda item: (
+                item.get("combined_score", 0.0)
+                + 0.08
+                * self._vehicle_match_score(
+                    str(item.get("metadata", {}).get("source_title", "")),
+                    str(item.get("metadata", {}).get("source_url", "")),
+                    str(item.get("content", "")),
+                    vehicle,
+                )
+            ),
+            reverse=True,
+        )
+        context, sources = self._build_answer_context(reranked)
+        yield {
+            "event": "sources",
+            "data": {
+                "sources": sources,
+                "documents_retrieved": retrieved_count,
+                "documents_indexed": indexed_count,
+                "cached": False,
+            },
+        }
+        yield {
+            "event": "status",
+            "data": {
+                "stage": "generating",
+                "message": "Writing a cited answer...",
+            },
+        }
+
+        vehicle_description = ", ".join(
+            part
+            for part in (
+                vehicle["manufacturer"],
+                vehicle["model"],
+                str(vehicle["year"]),
+                vehicle["fuel_type"],
+                (
+                    f"Current odometer: {vehicle['current_odometer']} km"
+                    if vehicle.get("current_odometer") is not None
+                    else ""
+                ),
+                vehicle.get("engine") or "",
+                vehicle.get("market") or "",
+            )
+            if part
+        )
+        if vehicle.get("user_records_summary"):
+            vehicle_description = (
+                f"{vehicle_description}\n\n{vehicle['user_records_summary']}"
+            )
+
+        parts: list[str] = []
+        for chunk in self.answer_generator.stream_answer(
+            question=question,
+            context=context,
+            vehicle_context=vehicle_description,
+            assistant_instructions=assistant_instructions,
+        ):
+            parts.append(chunk)
+            yield {"event": "delta", "data": {"text": chunk}}
+
+        raw_answer = "".join(parts).strip()
+        require_citations = not bool(
+            assistant_instructions or vehicle.get("user_records_summary")
+        )
+        validated_answer = self._validate_answer_citations(
+            raw_answer,
+            sources,
+            require_citations=require_citations,
+        )
+
+        yield {
+            "event": "done",
+            "data": {
+                "question": question,
+                "answer": validated_answer,
+                "sources": sources,
+                "documents_retrieved": retrieved_count,
+                "documents_indexed": indexed_count,
+                "cached": False,
+                "generated_at": datetime.now(timezone.utc).isoformat(),
+            },
         }
