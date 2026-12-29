@@ -2,7 +2,7 @@ import logging
 import secrets
 from urllib.parse import quote
 
-from fastapi import APIRouter, Depends, HTTPException, Request, Response, status
+from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Request, Response, status
 from fastapi.security import OAuth2PasswordRequestForm
 import httpx
 from sqlalchemy.orm import Session
@@ -307,10 +307,19 @@ def update_profile(
     return current_user
 
 
+def _cleanup_deleted_account_files(file_paths: list[str]) -> None:
+    for path in file_paths:
+        try:
+            delete_document_file(path)
+        except (OSError, ValueError):
+            logger.exception("Failed to remove stored file during account deletion")
+
+
 @router.delete("/me", status_code=status.HTTP_204_NO_CONTENT, response_class=Response)
 def delete_account(
     payload: AccountDeleteRequest,
     response: Response,
+    background_tasks: BackgroundTasks,
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ) -> Response:
@@ -326,13 +335,16 @@ def delete_account(
                 detail="Incorrect password",
             )
 
-    file_paths = [
-        doc.file_path
-        for doc in db.query(Document)
+    file_rows = (
+        db.query(Document.file_path, Document.file_type)
         .join(Vehicle, Document.vehicle_id == Vehicle.id)
         .filter(Vehicle.user_id == current_user.id)
         .all()
-        if doc.file_path and doc.file_type != "application/x-metadata"
+    )
+    file_paths = [
+        file_path
+        for file_path, file_type in file_rows
+        if file_path and file_type != "application/x-metadata"
     ]
 
     # Detach service_records -> documents first to avoid FK issues on PostgreSQL
@@ -372,11 +384,8 @@ def delete_account(
     db.delete(current_user)
     db.commit()
 
-    for path in file_paths:
-        try:
-            delete_document_file(path)
-        except (OSError, ValueError):
-            logger.exception("Failed to remove stored file during account deletion")
+    if file_paths:
+        background_tasks.add_task(_cleanup_deleted_account_files, file_paths)
 
     clear_auth_cookies(response)
     response.status_code = status.HTTP_204_NO_CONTENT

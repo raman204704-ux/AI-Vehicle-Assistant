@@ -353,6 +353,18 @@ class BatchUpgradeTests(unittest.TestCase):
                 "score": 0.95,
             },
             {
+                "title": "Honda City e HEV Owner's Manual.pdf",
+                "url": "https://www.hondacarindia.com/ownersmanual/webom/eng/cityehev/new-city-ehev-2022.pdf",
+                "raw_content": "2022 Honda City e:HEV hybrid owner manual " * 20,
+                "score": 0.90,
+            },
+            {
+                "title": "Maintenance Schedule",
+                "url": "https://techinfo.honda.com/rjanisis/pubs/om/PA0202/PA0202O00203A.pdf",
+                "raw_content": "Honda maintenance schedule engine oil " * 20,
+                "score": 0.92,
+            },
+            {
                 "title": "Honda City 2022 India Owner Manual",
                 "url": "https://www.hondacarindia.com/manuals/city-2022-maintenance",
                 "raw_content": "2022 Honda City petrol India recommended engine oil 0W-20 " * 20,
@@ -363,6 +375,10 @@ class BatchUpgradeTests(unittest.TestCase):
         urls = [d["url"] for d in docs]
         self.assertNotIn("https://cdn.powerequipment.honda.com/manuals/generator.pdf", urls)
         self.assertEqual(urls[0], "https://www.hondacarindia.com/manuals/city-2022-maintenance")
+        self.assertGreater(
+            urls.index("https://techinfo.honda.com/rjanisis/pubs/om/PA0202/PA0202O00203A.pdf"),
+            urls.index("https://www.hondacarindia.com/ownersmanual/webom/eng/cityehev/new-city-ehev-2022.pdf"),
+        )
 
     def test_alembic_upgrade_head_from_empty_sqlite(self):
         backend_dir = Path(__file__).resolve().parents[1]

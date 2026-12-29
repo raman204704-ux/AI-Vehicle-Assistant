@@ -249,7 +249,7 @@ export function DashboardPage() {
             <StatCard
               label="Total recorded spend"
               value={formatAmount(data?.summary.total_expenses ?? 0)}
-              detail={`${data?.summary.total_transactions ?? 0} transactions`}
+              detail={`${data?.summary.total_transactions ?? 0} ${(data?.summary.total_transactions ?? 0) === 1 ? "transaction" : "transactions"}`}
               icon={ReceiptText}
               tone="green"
               to="/expenses"

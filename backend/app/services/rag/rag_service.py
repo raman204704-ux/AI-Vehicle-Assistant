@@ -76,6 +76,11 @@ _EXCLUDED_NON_AUTO_SUBDOMAINS = (
     "atv.",
 )
 _YEAR_PATTERN = re.compile(r"\b(19[6-9]\d|20[0-3]\d)\b")
+_HONDA_OM_CODE_PATTERN = re.compile(
+    r"/pubs/om/[a-z]{2}(\d{2})(\d{2})",
+    re.IGNORECASE,
+)
+_HYBRID_OR_EV_TERMS = ("ehev", "e-hev", "e:hev", "hybrid", "electric", "phev")
 CITATION_VALIDATION_FALLBACK = (
     "I couldn't verify the generated citations against the retrieved sources, "
     "so I can't provide a grounded maintenance answer. Please consult the "
@@ -159,6 +164,11 @@ class RAGService:
         if market and market in sample_text:
             score += 0.75
 
+        fuel_type = (vehicle.get("fuel_type") or "").strip().casefold()
+        if fuel_type in {"petrol", "gasoline", "diesel"}:
+            if any(term in header_text for term in _HYBRID_OR_EV_TERMS):
+                score -= 1.5
+
         target_year = vehicle.get("year")
         if isinstance(target_year, int):
             target_str = str(target_year)
@@ -170,6 +180,12 @@ class RAGService:
                 header_years = [int(y) for y in _YEAR_PATTERN.findall(header_text)]
                 if header_years and all(abs(y - target_year) >= 4 for y in header_years):
                     score -= 3.0
+                om_match = _HONDA_OM_CODE_PATTERN.search(url)
+                if om_match:
+                    yy = int(om_match.group(1))
+                    inferred_year = 1900 + yy if yy >= 70 else 2000 + yy
+                    if abs(inferred_year - target_year) >= 4:
+                        score -= 3.0
         return score
 
     @staticmethod
