@@ -133,7 +133,7 @@ export function VehiclesPage() {
         });
         toast.success(`Updated ${body.vehicle_name}.`);
       } else {
-        const created = await api<Vehicle>("/vehicles/", {
+        const created = await api<Vehicle>("/vehicles", {
           method: "POST",
           body: JSON.stringify(body),
         });

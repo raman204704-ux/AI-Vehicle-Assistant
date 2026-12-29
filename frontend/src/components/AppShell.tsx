@@ -3,7 +3,6 @@ import {
   Bell,
   Bot,
   CarFront,
-  ChevronDown,
   CircleHelp,
   Download,
   FileText,
@@ -115,8 +114,8 @@ export function AppShell() {
   const reloadVehicles = useCallback(async () => {
     setLoadingVehicles(true);
     try {
-      const result = await api<Vehicle[]>("/vehicles/");
-      setVehicles(result);
+      const result = await api<Vehicle[]>("/vehicles");
+      setVehicles(Array.isArray(result) ? result : []);
       setShellError("");
     } catch (reason) {
       const message =
@@ -384,7 +383,6 @@ export function AppShell() {
                     ))
                   )}
                 </select>
-                <ChevronDown size={14} />
               </label>
               <NavLink
                 to="/reminders"

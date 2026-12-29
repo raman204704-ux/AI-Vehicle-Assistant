@@ -1,6 +1,10 @@
 {
   "rewrites": [
     {
+      "source": "/api/:path*/",
+      "destination": "https://ai-vehicle-assistant.onrender.com/:path*/"
+    },
+    {
       "source": "/api/:path*",
       "destination": "https://ai-vehicle-assistant.onrender.com/:path*"
     },

@@ -106,7 +106,7 @@ export function ExpensesPage() {
         api<YearlyExpense[]>(`/analytics/vehicles/${vehicleId}/yearly`),
         api<ServiceTypeExpense[]>(`/analytics/vehicles/${vehicleId}/services`),
         api<VehicleExpenseComparison[]>("/analytics/expenses/comparison"),
-        api<Vehicle[]>("/vehicles/"),
+        api<Vehicle[]>("/vehicles"),
         api<ExpenseRecord[]>(`/analytics/vehicles/${vehicleId}/expenses`),
       ]);
       setData({

@@ -454,7 +454,11 @@ export async function api<T>(
 
   if (response.status === 204) return undefined as T;
 
-  const payload: unknown = await response.json().catch(() => null);
+  const contentType = response.headers.get("content-type") ?? "";
+  const isJson = contentType.includes("application/json");
+  const payload: unknown = isJson
+    ? await response.json().catch(() => null)
+    : null;
   if (!response.ok) {
     const detail = readErrorDetail(payload);
     if (response.status === 401 && !_NO_REFRESH_PATHS.has(path.split("?")[0])) {
@@ -462,6 +466,11 @@ export async function api<T>(
       window.dispatchEvent(new Event("motorly:unauthorized"));
     }
     throw new Error(detail ?? `Request failed with status ${response.status}`);
+  }
+  if (!isJson) {
+    throw new Error(
+      "Received an unexpected non-JSON response from the API proxy.",
+    );
   }
   return payload as T;
 }

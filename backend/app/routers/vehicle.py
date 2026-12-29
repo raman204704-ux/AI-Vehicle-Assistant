@@ -10,7 +10,8 @@ from app.schemas.vehicle import VehicleCreate, VehicleResponse, VehicleUpdate
 router = APIRouter(prefix="/vehicles", tags=["Vehicle Management"])
 
 
-@router.post("/", response_model=VehicleResponse, status_code=201)
+@router.post("", response_model=VehicleResponse, status_code=201)
+@router.post("/", response_model=VehicleResponse, status_code=201, include_in_schema=False)
 def create_vehicle(
     vehicle_data: VehicleCreate,
     db: Session = Depends(get_db),
@@ -37,7 +38,8 @@ def create_vehicle(
     return new_vehicle
 
 
-@router.get("/", response_model=list[VehicleResponse])
+@router.get("", response_model=list[VehicleResponse])
+@router.get("/", response_model=list[VehicleResponse], include_in_schema=False)
 def get_vehicles(
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
