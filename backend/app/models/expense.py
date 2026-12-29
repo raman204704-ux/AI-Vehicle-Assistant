@@ -15,6 +15,16 @@ class Expense(Base):
         ForeignKey("service_records.id"),
         nullable=True,
     )
+    document_id = Column(
+        Integer,
+        ForeignKey(
+            "documents.id",
+            name="fk_expenses_document_id_documents",
+            ondelete="CASCADE",
+        ),
+        nullable=True,
+        index=True,
+    )
     category = Column(String(100), nullable=False)
     amount = Column(Float, nullable=False)
     expense_date = Column(Date, nullable=False)

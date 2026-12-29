@@ -11,12 +11,20 @@ class ExpenseCreate(BaseModel):
     service_record_id: int | None = Field(default=None, gt=0)
 
 
+class ExpenseUpdate(BaseModel):
+    category: str | None = Field(default=None, min_length=1, max_length=100)
+    amount: float | None = Field(default=None, gt=0)
+    expense_date: date | None = None
+    description: str | None = Field(default=None, max_length=500)
+
+
 class ExpenseResponse(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
     id: int
     vehicle_id: int
     service_record_id: int | None
+    document_id: int | None = None
     category: str
     amount: float
     expense_date: date

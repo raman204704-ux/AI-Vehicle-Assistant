@@ -926,6 +926,93 @@ textarea:focus-visible {
   background: #eaf5ec;
 }
 
+.field-label-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.auth-forgot-link {
+  font-size: 0.78rem;
+  font-weight: 600;
+  color: #2f805c;
+  text-decoration: none;
+}
+
+.auth-forgot-link:hover {
+  text-decoration: underline;
+}
+
+.auth-recovery-success {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+  padding: 18px;
+  border-radius: 14px;
+  background: #eaf5ec;
+  color: #23583a;
+  text-align: center;
+}
+
+.account-danger-zone {
+  margin-top: 8px;
+  padding-top: 14px;
+  border-top: 1px solid #e6ece8;
+}
+
+.button.danger-text {
+  color: #ac5146;
+}
+
+.expense-source-pill {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-size: 0.72rem;
+  font-weight: 600;
+  background: #eef3f0;
+  color: #465d53;
+}
+
+.answer-body p,
+.message-bubble p {
+  margin: 0 0 0.65em;
+}
+
+.answer-body p:last-child,
+.message-bubble p:last-child {
+  margin-bottom: 0;
+}
+
+.answer-body ul,
+.answer-body ol,
+.message-bubble ul,
+.message-bubble ol {
+  margin: 0.35em 0 0.75em;
+  padding-left: 1.35em;
+}
+
+.answer-body li,
+.message-bubble li {
+  margin-bottom: 0.25em;
+}
+
+.answer-body strong,
+.message-bubble strong {
+  font-weight: 650;
+}
+
+.answer-body code,
+.message-bubble code {
+  padding: 1px 5px;
+  border-radius: 5px;
+  background: #eef3f0;
+  font-size: 0.92em;
+}
+
 .status-badge.upcoming,
 .status-badge.due-soon,
 .status-badge.processing {

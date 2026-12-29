@@ -4,6 +4,7 @@ from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile, s
 from sqlalchemy.orm import Session
 
 from app.core.dependencies import get_current_user
+from app.core.rate_limit import rate_limit
 from app.database.connection import get_db
 from app.models.user import User
 from app.schemas.mechanic import (
@@ -32,6 +33,7 @@ router = APIRouter(
 @router.post(
     "/vehicles/{vehicle_id}/ask",
     response_model=MechanicResponse,
+    dependencies=[Depends(rate_limit("ai_mechanic", limit=10, window_seconds=60))],
 )
 def ask_mechanic(
     vehicle_id: int,
@@ -75,6 +77,7 @@ _MAX_IMAGE_BYTES = 5 * 1024 * 1024
 @router.post(
     "/vehicles/{vehicle_id}/ask-with-image",
     response_model=MechanicResponse,
+    dependencies=[Depends(rate_limit("ai_mechanic_image", limit=10, window_seconds=60))],
 )
 async def ask_mechanic_with_image(
     vehicle_id: int,

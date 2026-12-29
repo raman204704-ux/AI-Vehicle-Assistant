@@ -1,3 +1,4 @@
+from app.models.auth_tokens import PasswordResetToken, RefreshToken
 from app.models.diagnostic_message import DiagnosticMessage
 from app.models.diagnostic_session import DiagnosticSession
 from app.models.document import Document
@@ -17,6 +18,8 @@ __all__ = [
     "MaintenanceRule",
     "MaintenanceReminder",
     "Notification",
+    "PasswordResetToken",
+    "RefreshToken",
     "ServiceRecord",
     "User",
     "Vehicle",

@@ -8,7 +8,7 @@ import {
   type ReactNode,
 } from "react";
 
-import { api, clearToken, getToken, saveToken, type User } from "../api";
+import { api, clearToken, type User } from "../api";
 
 interface AuthContextValue {
   user: User | null;
@@ -16,7 +16,8 @@ interface AuthContextValue {
   signIn: (email: string, password: string) => Promise<void>;
   signUp: (email: string, password: string) => Promise<void>;
   signInWithGoogle: (credential: string) => Promise<void>;
-  signOut: () => void;
+  signOut: () => Promise<void>;
+  deleteAccount: (confirmEmail: string, password?: string) => Promise<void>;
   updateUser: (nextUser: User) => void;
 }
 
@@ -45,14 +46,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [loading, setLoading] = useState(true);
 
   const loadProfile = useCallback(async () => {
-    if (!getToken()) {
-      setLoading(false);
-      return;
-    }
+    clearToken(); // Remove any legacy localStorage JWT once cookie auth takes over.
     try {
       setUser(await api<User>("/auth/me"));
     } catch {
-      clearToken();
       setUser(null);
     } finally {
       setLoading(false);
@@ -79,17 +76,20 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         body: new URLSearchParams({ username: email, password }),
       },
     );
-    saveToken(token.access_token);
+    clearToken();
     setUser(token.user ?? (await api<User>("/auth/me")));
   }, []);
 
-  const signUp = useCallback(async (email: string, password: string) => {
-    await api<User>("/auth/register", {
-      method: "POST",
-      body: JSON.stringify({ email, password }),
-    });
-    await signIn(email, password);
-  }, [signIn]);
+  const signUp = useCallback(
+    async (email: string, password: string) => {
+      await api<User>("/auth/register", {
+        method: "POST",
+        body: JSON.stringify({ email, password }),
+      });
+      await signIn(email, password);
+    },
+    [signIn],
+  );
 
   const signInWithGoogle = useCallback(async (credential: string) => {
     const token = await api<{ access_token: string; user?: User | null }>(
@@ -99,15 +99,38 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         body: JSON.stringify({ credential }),
       },
     );
-    saveToken(token.access_token);
+    clearToken();
     setUser(token.user ?? (await api<User>("/auth/me")));
   }, []);
 
-  const signOut = useCallback(() => {
-    clearToken();
-    clearOfflineApiCache();
-    setUser(null);
+  const signOut = useCallback(async () => {
+    try {
+      await api<void>("/auth/logout", { method: "POST" });
+    } catch {
+      // Clear local state even if network fails during sign-out.
+    } finally {
+      clearToken();
+      clearOfflineApiCache();
+      setUser(null);
+    }
   }, []);
+
+  const deleteAccount = useCallback(
+    async (confirmEmail: string, password?: string) => {
+      await api<void>("/auth/me", {
+        method: "DELETE",
+        body: JSON.stringify({
+          confirm_email: confirmEmail.trim(),
+          password: password || undefined,
+        }),
+      });
+      clearToken();
+      clearOfflineApiCache();
+      window.localStorage.removeItem("motorly_vehicle_id");
+      setUser(null);
+    },
+    [],
+  );
 
   const updateUser = useCallback((nextUser: User) => {
     setUser(nextUser);
@@ -121,9 +144,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       signUp,
       signInWithGoogle,
       signOut,
+      deleteAccount,
       updateUser,
     }),
-    [user, loading, signIn, signUp, signInWithGoogle, signOut, updateUser],
+    [user, loading, signIn, signUp, signInWithGoogle, signOut, deleteAccount, updateUser],
   );
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
 }

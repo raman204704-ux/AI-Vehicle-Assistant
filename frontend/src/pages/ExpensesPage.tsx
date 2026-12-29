@@ -1,4 +1,4 @@
-import { ArrowDownRight, ArrowUpRight, CircleDollarSign, Plus } from "lucide-react";
+import { ArrowDownRight, ArrowUpRight, CircleDollarSign, Pencil, Plus, Trash2, X } from "lucide-react";
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from "react";
 import {
   Bar,
@@ -19,6 +19,7 @@ import {
   type ExpenseInput,
   type ExpenseRecord,
   type ExpenseSummary,
+  type ExpenseUpdateInput,
   type MonthlyExpense,
   type ServiceTypeExpense,
   type VehicleExpenseComparison,
@@ -27,11 +28,13 @@ import {
 } from "../api";
 import { useVehicle } from "../components/AppShell";
 import {
+  ConfirmModal,
   DashboardSkeleton,
   EmptyState,
   ErrorBanner,
   formatAmount,
   formatDate,
+  Modal,
   PageHeader,
   Panel,
   SearchFilterBar,
@@ -68,6 +71,15 @@ export function ExpensesPage() {
   const [description, setDescription] = useState("");
   const [searchQuery, setSearchQuery] = useState("");
   const [categoryFilter, setCategoryFilter] = useState("all");
+  const [editingExpense, setEditingExpense] = useState<ExpenseRecord | null>(null);
+  const [editCategory, setEditCategory] = useState("");
+  const [editAmount, setEditAmount] = useState("");
+  const [editDate, setEditDate] = useState("");
+  const [editDescription, setEditDescription] = useState("");
+  const [editError, setEditError] = useState("");
+  const [savingEdit, setSavingEdit] = useState(false);
+  const [deletingExpense, setDeletingExpense] = useState<ExpenseRecord | null>(null);
+  const [deletingBusy, setDeletingBusy] = useState(false);
 
   const loadExpenses = useCallback(async () => {
     if (!activeVehicle) {
@@ -155,6 +167,68 @@ export function ExpensesPage() {
       );
     } finally {
       setSaving(false);
+    }
+  }
+
+  function openEditExpense(expense: ExpenseRecord) {
+    setEditError("");
+    setEditingExpense(expense);
+    setEditCategory(expense.category);
+    setEditAmount(String(expense.amount));
+    setEditDate(expense.expense_date.slice(0, 10));
+    setEditDescription(expense.description ?? "");
+  }
+
+  async function saveExpenseEdit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!editingExpense) return;
+    const parsedAmount = Number(editAmount);
+    if (!Number.isFinite(parsedAmount) || parsedAmount <= 0) {
+      setEditError("Enter a valid positive expense amount.");
+      return;
+    }
+    setSavingEdit(true);
+    setEditError("");
+    try {
+      const body: ExpenseUpdateInput = {
+        category: editCategory.trim(),
+        amount: parsedAmount,
+        expense_date: editDate,
+        description: editDescription.trim() || null,
+      };
+      await api<ExpenseRecord>(`/analytics/expenses/${editingExpense.id}`, {
+        method: "PATCH",
+        body: JSON.stringify(body),
+      });
+      setEditingExpense(null);
+      toast.success("Updated expense.");
+      await loadExpenses();
+    } catch (reason: unknown) {
+      setEditError(
+        reason instanceof Error ? reason.message : "Could not update expense",
+      );
+    } finally {
+      setSavingEdit(false);
+    }
+  }
+
+  async function confirmDeleteExpense() {
+    if (!deletingExpense) return;
+    setDeletingBusy(true);
+    setError("");
+    try {
+      await api<void>(`/analytics/expenses/${deletingExpense.id}`, {
+        method: "DELETE",
+      });
+      setDeletingExpense(null);
+      toast.success("Deleted expense.");
+      await loadExpenses();
+    } catch (reason: unknown) {
+      setError(
+        reason instanceof Error ? reason.message : "Could not delete expense",
+      );
+    } finally {
+      setDeletingBusy(false);
     }
   }
 
@@ -246,9 +320,11 @@ export function ExpensesPage() {
           subtitle="Add fuel, parts, insurance, or maintenance costs directly"
         >
           <form className="form-grid" onSubmit={(e) => void saveExpense(e)}>
-            <label className="field">
+            <label className="field" htmlFor="expense-category">
               <span>Category</span>
               <input
+                id="expense-category"
+                name="category"
                 type="text"
                 required
                 maxLength={100}
@@ -257,9 +333,11 @@ export function ExpensesPage() {
                 placeholder="e.g. Fuel, Brakes, Insurance"
               />
             </label>
-            <label className="field">
+            <label className="field" htmlFor="expense-amount">
               <span>Amount</span>
               <input
+                id="expense-amount"
+                name="amount"
                 type="number"
                 required
                 min="0.01"
@@ -269,18 +347,22 @@ export function ExpensesPage() {
                 placeholder="e.g. 2500"
               />
             </label>
-            <label className="field">
+            <label className="field" htmlFor="expense-date">
               <span>Date</span>
               <input
+                id="expense-date"
+                name="expense_date"
                 type="date"
                 required
                 value={expenseDate}
                 onChange={(e) => setExpenseDate(e.target.value)}
               />
             </label>
-            <label className="field">
+            <label className="field" htmlFor="expense-description">
               <span>Description</span>
               <input
+                id="expense-description"
+                name="description"
                 type="text"
                 maxLength={500}
                 value={description}
@@ -312,7 +394,7 @@ export function ExpensesPage() {
             <StatCard
               label="Total recorded spend"
               value={formatAmount(data?.summary.total_expenses ?? 0)}
-              detail={`${data?.summary.total_transactions ?? 0} transactions`}
+              detail={`${data?.summary.total_transactions ?? 0} ${(data?.summary.total_transactions ?? 0) === 1 ? "transaction" : "transactions"}`}
               icon={CircleDollarSign}
               tone="green"
             />
@@ -326,7 +408,7 @@ export function ExpensesPage() {
             <StatCard
               label="Monthly average"
               value={formatAmount(monthlyAverage)}
-              detail={`${data?.monthly.length ?? 0} months with activity`}
+              detail={`${data?.monthly.length ?? 0} ${(data?.monthly.length ?? 0) === 1 ? "month" : "months"} with activity`}
               icon={ArrowDownRight}
               tone="orange"
             />
@@ -573,23 +655,55 @@ export function ExpensesPage() {
                     <thead>
                       <tr>
                         <th>Category</th>
+                        <th>Source</th>
                         <th>Date</th>
                         <th>Amount</th>
+                        <th aria-label="Actions" />
                       </tr>
                     </thead>
                     <tbody>
-                      {filteredExpenses.map((expense) => (
-                        <tr key={expense.id}>
-                          <td>
-                            <strong>{expense.category}</strong>
-                            {expense.description && (
-                              <small>{expense.description}</small>
-                            )}
-                          </td>
-                          <td>{formatDate(expense.expense_date)}</td>
-                          <td>{formatAmount(expense.amount)}</td>
-                        </tr>
-                      ))}
+                      {filteredExpenses.map((expense) => {
+                        const sourceLabel = expense.service_record_id
+                          ? "Service"
+                          : expense.document_id
+                            ? "Document"
+                            : "Manual";
+                        return (
+                          <tr key={expense.id}>
+                            <td>
+                              <strong>{expense.category}</strong>
+                              {expense.description && (
+                                <small>{expense.description}</small>
+                              )}
+                            </td>
+                            <td>
+                              <span className="expense-source-pill">{sourceLabel}</span>
+                            </td>
+                            <td>{formatDate(expense.expense_date)}</td>
+                            <td>{formatAmount(expense.amount)}</td>
+                            <td>
+                              <div className="table-actions">
+                                <button
+                                  type="button"
+                                  className="icon-button subtle"
+                                  aria-label={`Edit ${expense.category} expense`}
+                                  onClick={() => openEditExpense(expense)}
+                                >
+                                  <Pencil size={15} />
+                                </button>
+                                <button
+                                  type="button"
+                                  className="icon-button subtle danger"
+                                  aria-label={`Delete ${expense.category} expense`}
+                                  onClick={() => setDeletingExpense(expense)}
+                                >
+                                  <Trash2 size={15} />
+                                </button>
+                              </div>
+                            </td>
+                          </tr>
+                        );
+                      })}
                     </tbody>
                   </table>
                 </div>
@@ -620,6 +734,100 @@ export function ExpensesPage() {
             share a currency.
           </p>
         </>
+      )}
+
+      {editingExpense && (
+        <Modal
+          title="Edit expense"
+          onClose={() => {
+            setEditError("");
+            setEditingExpense(null);
+          }}
+        >
+          <form className="form-stack" onSubmit={(e) => void saveExpenseEdit(e)}>
+            {editError && (
+              <ErrorBanner
+                message={editError}
+                onDismiss={() => setEditError("")}
+              />
+            )}
+            <label className="field" htmlFor="edit-expense-category">
+              <span>Category</span>
+              <input
+                id="edit-expense-category"
+                name="category"
+                type="text"
+                required
+                maxLength={100}
+                value={editCategory}
+                onChange={(e) => setEditCategory(e.target.value)}
+              />
+            </label>
+            <div className="form-grid two">
+              <label className="field" htmlFor="edit-expense-amount">
+                <span>Amount</span>
+                <input
+                  id="edit-expense-amount"
+                  name="amount"
+                  type="number"
+                  required
+                  min="0.01"
+                  step="0.01"
+                  value={editAmount}
+                  onChange={(e) => setEditAmount(e.target.value)}
+                />
+              </label>
+              <label className="field" htmlFor="edit-expense-date">
+                <span>Date</span>
+                <input
+                  id="edit-expense-date"
+                  name="expense_date"
+                  type="date"
+                  required
+                  value={editDate}
+                  onChange={(e) => setEditDate(e.target.value)}
+                />
+              </label>
+            </div>
+            <label className="field" htmlFor="edit-expense-description">
+              <span>Description</span>
+              <input
+                id="edit-expense-description"
+                name="description"
+                type="text"
+                maxLength={500}
+                value={editDescription}
+                onChange={(e) => setEditDescription(e.target.value)}
+              />
+            </label>
+            <div className="form-actions">
+              <button
+                type="button"
+                className="button secondary"
+                onClick={() => {
+                  setEditError("");
+                  setEditingExpense(null);
+                }}
+              >
+                <X size={16} /> Cancel
+              </button>
+              <button className="button primary" disabled={savingEdit}>
+                {savingEdit ? "Saving..." : "Save changes"}
+              </button>
+            </div>
+          </form>
+        </Modal>
+      )}
+
+      {deletingExpense && (
+        <ConfirmModal
+          title={`Delete ${deletingExpense.category} expense?`}
+          message={`This will permanently remove the ${formatAmount(deletingExpense.amount)} expense recorded on ${formatDate(deletingExpense.expense_date)}.`}
+          confirmLabel="Delete expense"
+          busy={deletingBusy}
+          onConfirm={() => void confirmDeleteExpense()}
+          onCancel={() => setDeletingExpense(null)}
+        />
       )}
     </div>
   );

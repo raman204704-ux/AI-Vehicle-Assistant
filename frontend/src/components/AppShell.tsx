@@ -29,6 +29,7 @@ import { NavLink, Outlet, useLocation, useNavigate } from "react-router-dom";
 
 import { api, type Vehicle } from "../api";
 import { useAuth } from "../auth/AuthContext";
+import { ErrorBanner, Modal } from "./Shared";
 
 interface VehicleContextValue {
   vehicles: Vehicle[];
@@ -76,7 +77,7 @@ export function useVehicle() {
 }
 
 export function AppShell() {
-  const { user, signOut } = useAuth();
+  const { user, signOut, deleteAccount } = useAuth();
   const navigate = useNavigate();
   const location = useLocation();
   const [vehicles, setVehicles] = useState<Vehicle[]>([]);
@@ -89,6 +90,12 @@ export function AppShell() {
   const [loadingVehicles, setLoadingVehicles] = useState(true);
   const [shellError, setShellError] = useState("");
   const [mobileOpen, setMobileOpen] = useState(false);
+  const [accountOpen, setAccountOpen] = useState(false);
+  const [deleteEmail, setDeleteEmail] = useState("");
+  const [deletePassword, setDeletePassword] = useState("");
+  const [deleteError, setDeleteError] = useState("");
+  const [deletingAccount, setDeletingAccount] = useState(false);
+  const [showDeleteForm, setShowDeleteForm] = useState(false);
   const [isOffline, setIsOffline] = useState(() => !navigator.onLine);
   const [unreadCount, setUnreadCount] = useState(0);
   const [installPrompt, setInstallPrompt] =
@@ -319,8 +326,11 @@ export function AppShell() {
             <button
               className="profile-button"
               onClick={() => {
-                signOut();
-                navigate("/login", { replace: true });
+                setDeleteError("");
+                setShowDeleteForm(false);
+                setDeleteEmail("");
+                setDeletePassword("");
+                setAccountOpen(true);
               }}
             >
               <span className="avatar">{user?.email.slice(0, 1).toUpperCase()}</span>
@@ -410,6 +420,131 @@ export function AppShell() {
           </main>
         </div>
       </div>
+
+      {accountOpen && (
+        <Modal
+          title="Account"
+          onClose={() => {
+            setAccountOpen(false);
+            setShowDeleteForm(false);
+            setDeleteError("");
+          }}
+        >
+          <div className="form-stack">
+            <p className="confirm-copy">
+              Signed in as <strong>{user?.email}</strong>
+            </p>
+            {deleteError && (
+              <ErrorBanner
+                message={deleteError}
+                onDismiss={() => setDeleteError("")}
+              />
+            )}
+            <div className="modal-actions">
+              <button
+                type="button"
+                className="button secondary"
+                onClick={() => setAccountOpen(false)}
+              >
+                Close
+              </button>
+              <button
+                type="button"
+                className="button primary"
+                onClick={() => {
+                  void signOut().then(() => {
+                    setAccountOpen(false);
+                    navigate("/login", { replace: true });
+                  });
+                }}
+              >
+                <LogOut size={15} /> Sign out
+              </button>
+            </div>
+
+            <div className="account-danger-zone">
+              {!showDeleteForm ? (
+                <button
+                  type="button"
+                  className="button ghost danger-text"
+                  onClick={() => setShowDeleteForm(true)}
+                >
+                  Delete account permanently
+                </button>
+              ) : (
+                <form
+                  className="form-stack"
+                  onSubmit={(event) => {
+                    event.preventDefault();
+                    setDeleteError("");
+                    setDeletingAccount(true);
+                    void deleteAccount(deleteEmail, deletePassword)
+                      .then(() => {
+                        setAccountOpen(false);
+                        navigate("/login", { replace: true });
+                      })
+                      .catch((reason: unknown) => {
+                        setDeleteError(
+                          reason instanceof Error
+                            ? reason.message
+                            : "Could not delete account",
+                        );
+                      })
+                      .finally(() => {
+                        setDeletingAccount(false);
+                      });
+                  }}
+                >
+                  <p className="confirm-copy">
+                    Type <strong>{user?.email}</strong> to permanently delete your account, vehicles, documents, reminders, and history.
+                  </p>
+                  <label className="field" htmlFor="delete-confirm-email">
+                    <span>Confirm email</span>
+                    <input
+                      id="delete-confirm-email"
+                      name="confirm_email"
+                      type="email"
+                      required
+                      value={deleteEmail}
+                      onChange={(e) => setDeleteEmail(e.target.value)}
+                      placeholder={user?.email ?? ""}
+                    />
+                  </label>
+                  <label className="field" htmlFor="delete-confirm-password">
+                    <span>Password (optional for Google accounts)</span>
+                    <input
+                      id="delete-confirm-password"
+                      name="password"
+                      type="password"
+                      autoComplete="current-password"
+                      value={deletePassword}
+                      onChange={(e) => setDeletePassword(e.target.value)}
+                      placeholder="Current password"
+                    />
+                  </label>
+                  <div className="modal-actions">
+                    <button
+                      type="button"
+                      className="button secondary"
+                      onClick={() => setShowDeleteForm(false)}
+                      disabled={deletingAccount}
+                    >
+                      Cancel
+                    </button>
+                    <button
+                      type="submit"
+                      className="button danger"
+                      disabled={deletingAccount}
+                    >
+                      {deletingAccount ? "Deleting..." : "Confirm delete"}
+                    </button>
+                  </div>
+                </form>
+              )}
+            </div>
+          </div>
+        </Modal>
+      )}
     </VehicleContext.Provider>
   );
 }

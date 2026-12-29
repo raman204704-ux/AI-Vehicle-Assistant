@@ -20,8 +20,11 @@ from sqlalchemy.orm import Session
 
 from app.core.dependencies import get_current_user
 from app.core.file_validation import FileValidationError
+from app.core.rate_limit import rate_limit
 from app.database.connection import get_db
 from app.models.document import Document
+from app.models.expense import Expense
+from app.models.service_record import ServiceRecord
 from app.models.user import User
 from app.models.vehicle import Vehicle
 from app.schemas.document import (
@@ -63,6 +66,7 @@ router = APIRouter(
     "",
     response_model=DocumentResponse,
     status_code=status.HTTP_201_CREATED,
+    dependencies=[Depends(rate_limit("document_upload", limit=20, window_seconds=3600))],
 )
 def upload_vehicle_document(
     vehicle_id: int,
@@ -359,6 +363,39 @@ def delete_document(
             ) from error
 
     try:
+        # Remove any synced document expense (both FK-linked and legacy JSON-linked)
+        linked_expenses = (
+            db.query(Expense)
+            .filter(
+                Expense.document_id == document.id,
+                Expense.vehicle_id == document.vehicle_id,
+            )
+            .all()
+        )
+        for expense in linked_expenses:
+            db.delete(expense)
+
+        data = document.extracted_data if isinstance(document.extracted_data, dict) else {}
+        legacy_expense_id = data.get("expense_id")
+        if isinstance(legacy_expense_id, int):
+            legacy_expense = (
+                db.query(Expense)
+                .filter(
+                    Expense.id == legacy_expense_id,
+                    Expense.vehicle_id == document.vehicle_id,
+                )
+                .first()
+            )
+            if legacy_expense is not None and legacy_expense not in linked_expenses:
+                db.delete(legacy_expense)
+
+        # Detach any service record linked to this source document
+        (
+            db.query(ServiceRecord)
+            .filter(ServiceRecord.source_document_id == document.id)
+            .update({"source_document_id": None}, synchronize_session=False)
+        )
+
         db.delete(document)
         db.commit()
     except SQLAlchemyError as error:

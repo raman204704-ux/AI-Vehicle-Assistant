@@ -89,11 +89,16 @@ async def lifespan(_: FastAPI) -> AsyncGenerator[None, None]:
     yield
 
 
+_is_production = settings.app_env == "production"
+
 app = FastAPI(
     title="AI Vehicle Maintenance Assistant",
     description="AI-powered vehicle maintenance management platform",
     version="1.0.0",
     lifespan=lifespan,
+    docs_url=None if _is_production else "/docs",
+    redoc_url=None if _is_production else "/redoc",
+    openapi_url=None if _is_production else "/openapi.json",
 )
 
 
@@ -110,6 +115,21 @@ async def request_logging_middleware(request: Request, call_next):
     response = await call_next(request)
     duration_ms = round((time.perf_counter() - started_at) * 1000, 2)
     response.headers["X-Request-ID"] = request_id
+    response.headers.setdefault("X-Content-Type-Options", "nosniff")
+    response.headers.setdefault("X-Frame-Options", "DENY")
+    response.headers.setdefault(
+        "Referrer-Policy",
+        "strict-origin-when-cross-origin",
+    )
+    response.headers.setdefault(
+        "Permissions-Policy",
+        "camera=(), microphone=(), geolocation=()",
+    )
+    if _is_production:
+        response.headers.setdefault(
+            "Strict-Transport-Security",
+            "max-age=63072000; includeSubDomains",
+        )
     _log_event(
         logging.INFO,
         "http_request_completed",
@@ -204,18 +224,21 @@ def health_check():
 
 @app.get("/ready")
 def readiness_check():
-    checks = {
-        "database": _database_is_ready(),
-        "redis": _redis_is_ready(),
-    }
-    ready = all(status for status in checks.values())
+    db_ok = _database_is_ready()
+    redis_ok = _redis_is_ready()
+    ready = db_ok and (redis_ok or not settings.require_redis_for_readiness)
+    redis_status = (
+        "ok"
+        if redis_ok
+        else ("unavailable" if settings.require_redis_for_readiness else "optional_unavailable")
+    )
     return JSONResponse(
         status_code=200 if ready else 503,
         content={
             "status": "ready" if ready else "not_ready",
             "checks": {
-                name: "ok" if status else "unavailable"
-                for name, status in checks.items()
+                "database": "ok" if db_ok else "unavailable",
+                "redis": redis_status,
             },
         },
     )

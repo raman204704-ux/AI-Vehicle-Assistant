@@ -39,6 +39,11 @@ const ExpensesPage = lazy(() =>
 const LoginPage = lazy(() =>
   import("./pages/LoginPage").then(({ LoginPage }) => ({ default: LoginPage })),
 );
+const ResetPasswordPage = lazy(() =>
+  import("./pages/ResetPasswordPage").then(({ ResetPasswordPage }) => ({
+    default: ResetPasswordPage,
+  })),
+);
 const MechanicPage = lazy(() =>
   import("./pages/MechanicPage").then(({ MechanicPage }) => ({
     default: MechanicPage,
@@ -94,6 +99,8 @@ export default function App() {
             <Routes>
               <Route path="/login" element={<PublicRoute />} />
               <Route path="/register" element={<PublicRoute />} />
+              <Route path="/forgot-password" element={<ResetPasswordPage />} />
+              <Route path="/reset-password" element={<ResetPasswordPage />} />
               <Route path="/" element={<HomeGate />}>
                 <Route index element={<DashboardPage />} />
               </Route>

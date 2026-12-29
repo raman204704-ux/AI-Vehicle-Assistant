@@ -1,4 +1,4 @@
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, Response, status
 from sqlalchemy.orm import Session
 
 from app.core.dependencies import get_current_user
@@ -12,6 +12,7 @@ from app.schemas.analytics import (
     ExpenseCreate,
     ExpenseResponse,
     ExpenseSummary,
+    ExpenseUpdate,
     MonthlyExpense,
     ServiceTypeExpense,
     VehicleExpenseComparison,
@@ -186,3 +187,83 @@ def list_vehicle_expenses(
         .order_by(Expense.expense_date.desc(), Expense.id.desc())
         .all()
     )
+
+
+def _get_user_expense(
+    db: Session,
+    expense_id: int,
+    user_id: int,
+) -> Expense:
+    expense = (
+        db.query(Expense)
+        .join(Vehicle, Expense.vehicle_id == Vehicle.id)
+        .filter(
+            Expense.id == expense_id,
+            Vehicle.user_id == user_id,
+        )
+        .first()
+    )
+    if expense is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Expense not found",
+        )
+    return expense
+
+
+@router.patch(
+    "/expenses/{expense_id}",
+    response_model=ExpenseResponse,
+)
+def update_expense(
+    expense_id: int,
+    data: ExpenseUpdate,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+) -> Expense:
+    expense = _get_user_expense(db, expense_id, current_user.id)
+    updates = data.model_dump(exclude_unset=True)
+    if "category" in updates:
+        if updates["category"] is None or not updates["category"].strip():
+            raise HTTPException(
+                status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+                detail="Category cannot be empty",
+            )
+        expense.category = updates["category"].strip()
+    if "amount" in updates:
+        if updates["amount"] is None:
+            raise HTTPException(
+                status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+                detail="Amount cannot be null",
+            )
+        expense.amount = updates["amount"]
+    if "expense_date" in updates:
+        if updates["expense_date"] is None:
+            raise HTTPException(
+                status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+                detail="Expense date cannot be null",
+            )
+        expense.expense_date = updates["expense_date"]
+    if "description" in updates:
+        desc = updates["description"]
+        expense.description = desc.strip() if isinstance(desc, str) and desc.strip() else None
+
+    db.commit()
+    db.refresh(expense)
+    return expense
+
+
+@router.delete(
+    "/expenses/{expense_id}",
+    status_code=status.HTTP_204_NO_CONTENT,
+    response_class=Response,
+)
+def delete_expense(
+    expense_id: int,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+) -> Response:
+    expense = _get_user_expense(db, expense_id, current_user.id)
+    db.delete(expense)
+    db.commit()
+    return Response(status_code=status.HTTP_204_NO_CONTENT)

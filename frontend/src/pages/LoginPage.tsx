@@ -21,6 +21,9 @@ const GOOGLE_CLIENT_ID = (
   import.meta.env.VITE_GOOGLE_CLIENT_ID as string | undefined
 )?.trim();
 
+let initializedGoogleClientId: string | null = null;
+let googleCredentialHandler: ((credential: string) => void) | null = null;
+
 interface GoogleAccountsId {
   initialize: (config: {
     client_id: string;
@@ -65,32 +68,40 @@ export function LoginPage() {
     if (!GOOGLE_CLIENT_ID || !googleButtonRef.current) return;
     let cancelled = false;
 
+    googleCredentialHandler = (credential: string) => {
+      setError("");
+      setSubmitting(true);
+      void signInWithGoogle(credential)
+        .then(() => {
+          navigate("/", { replace: true });
+        })
+        .catch((reason: unknown) => {
+          setError(
+            reason instanceof Error
+              ? reason.message
+              : "Google sign-in failed",
+          );
+        })
+        .finally(() => {
+          setSubmitting(false);
+        });
+    };
+
     const initGoogleButton = () => {
       if (cancelled || !googleButtonRef.current) return;
       const googleId = window.google?.accounts?.id;
       if (!googleId) return;
-      googleId.initialize({
-        client_id: GOOGLE_CLIENT_ID,
-        callback: (response) => {
-          if (!response.credential) return;
-          setError("");
-          setSubmitting(true);
-          void signInWithGoogle(response.credential)
-            .then(() => {
-              navigate("/", { replace: true });
-            })
-            .catch((reason: unknown) => {
-              setError(
-                reason instanceof Error
-                  ? reason.message
-                  : "Google sign-in failed",
-              );
-            })
-            .finally(() => {
-              setSubmitting(false);
-            });
-        },
-      });
+      if (initializedGoogleClientId !== GOOGLE_CLIENT_ID) {
+        googleId.initialize({
+          client_id: GOOGLE_CLIENT_ID,
+          callback: (response) => {
+            if (response.credential && googleCredentialHandler) {
+              googleCredentialHandler(response.credential);
+            }
+          },
+        });
+        initializedGoogleClientId = GOOGLE_CLIENT_ID;
+      }
       googleButtonRef.current.innerHTML = "";
       googleId.renderButton(googleButtonRef.current, {
         theme: "outline",
@@ -105,6 +116,17 @@ export function LoginPage() {
       initGoogleButton();
       return () => {
         cancelled = true;
+      };
+    }
+
+    const existingScript = document.querySelector<HTMLScriptElement>(
+      'script[src="https://accounts.google.com/gsi/client"]',
+    );
+    if (existingScript) {
+      existingScript.addEventListener("load", initGoogleButton);
+      return () => {
+        cancelled = true;
+        existingScript.removeEventListener("load", initGoogleButton);
       };
     }
 
@@ -237,9 +259,11 @@ export function LoginPage() {
           )}
 
           <form className="form-stack" onSubmit={handleSubmit}>
-            <label className="field">
+            <label className="field" htmlFor="auth-email">
               <span>Email address</span>
               <input
+                id="auth-email"
+                name="email"
                 autoComplete="email"
                 type="email"
                 value={email}
@@ -248,10 +272,19 @@ export function LoginPage() {
                 required
               />
             </label>
-            <label className="field">
-              <span>Password</span>
+            <label className="field" htmlFor="auth-password">
+              <span className="field-label-row">
+                <span>Password</span>
+                {!isRegister && (
+                  <Link className="auth-forgot-link" to="/forgot-password">
+                    Forgot password?
+                  </Link>
+                )}
+              </span>
               <div className="password-input-wrap">
                 <input
+                  id="auth-password"
+                  name="password"
                   autoComplete={isRegister ? "new-password" : "current-password"}
                   type={showPassword ? "text" : "password"}
                   value={password}

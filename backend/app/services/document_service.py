@@ -254,13 +254,20 @@ def sync_document_expense(db: Session, document: Document) -> None:
     existing_expense = (
         db.query(Expense)
         .filter(
-            Expense.id == expense_id,
+            Expense.document_id == document.id,
             Expense.vehicle_id == document.vehicle_id,
         )
         .first()
-        if isinstance(expense_id, int)
-        else None
     )
+    if existing_expense is None and isinstance(expense_id, int):
+        existing_expense = (
+            db.query(Expense)
+            .filter(
+                Expense.id == expense_id,
+                Expense.vehicle_id == document.vehicle_id,
+            )
+            .first()
+        )
 
     if cost > 0:
         category = (document.document_type or "Document").replace("_", " ").strip().title()
@@ -275,14 +282,18 @@ def sync_document_expense(db: Session, document: Document) -> None:
             else document.file_name
         )
         if existing_expense is not None:
+            existing_expense.document_id = document.id
             existing_expense.category = category
             existing_expense.amount = cost
             existing_expense.expense_date = expense_date
             existing_expense.description = description
+            data["expense_id"] = existing_expense.id
+            document.extracted_data = data
         else:
             expense = Expense(
                 vehicle_id=document.vehicle_id,
                 service_record_id=None,
+                document_id=document.id,
                 category=category,
                 amount=cost,
                 expense_date=expense_date,

@@ -4,6 +4,7 @@ from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy.orm import Session
 
 from app.core.dependencies import get_current_user
+from app.core.rate_limit import rate_limit
 from app.database.connection import get_db
 from app.models.user import User
 from app.models.vehicle import Vehicle
@@ -23,6 +24,7 @@ router = APIRouter(
 @router.post(
     "/vehicles/{vehicle_id}/ask",
     response_model=AssistantResponse,
+    dependencies=[Depends(rate_limit("ai_assistant", limit=10, window_seconds=60))],
 )
 def ask_vehicle_question(
     vehicle_id: int,

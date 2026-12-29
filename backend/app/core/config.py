@@ -15,7 +15,14 @@ class Settings(BaseSettings):
     cors_origins: str = (
         "http://localhost:5173,http://127.0.0.1:5173"
     )
-    access_token_expire_minutes: int = Field(default=30, gt=0)
+    access_token_expire_minutes: int = Field(default=15, gt=0)
+    refresh_token_expire_days: int = Field(default=30, gt=0)
+    password_reset_expire_minutes: int = Field(default=30, gt=0)
+    frontend_url: str = "http://localhost:5173"
+    cookie_samesite: Literal["lax", "strict", "none"] | None = None
+    cookie_secure: bool | None = None
+    require_redis_for_readiness: bool = False
+    rate_limit_enabled: bool = True
     upload_dir: Path = Path("uploads/documents")
     groq_api_key: SecretStr | None = None
     groq_model: str = "openai/gpt-oss-120b"

@@ -8,6 +8,8 @@ from app.models import (
     Document,
     Expense,
     MaintenanceRule,
+    PasswordResetToken,
+    RefreshToken,
     ServiceRecord,
     User,
     Vehicle,

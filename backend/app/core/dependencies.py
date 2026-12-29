@@ -1,19 +1,57 @@
 from datetime import datetime, timedelta, timezone
+from urllib.parse import urlsplit
 
-from fastapi import Depends, HTTPException, status
+from fastapi import Depends, HTTPException, Request, status
 from fastapi.security import OAuth2PasswordBearer
 from jwt.exceptions import InvalidTokenError
 from sqlalchemy.orm import Session
 
-from app.core.security import decode_access_token
+from app.core.config import settings
+from app.core.security import ACCESS_COOKIE_NAME, decode_access_token
 from app.database.connection import get_db
 from app.models.user import User
 
-oauth2_scheme = OAuth2PasswordBearer(tokenUrl="/auth/login")
+oauth2_scheme = OAuth2PasswordBearer(tokenUrl="/auth/login", auto_error=False)
+_UNSAFE_METHODS = {"POST", "PUT", "PATCH", "DELETE"}
+
+
+def _allowed_origins() -> set[str]:
+    origins = {
+        origin.strip().rstrip("/")
+        for origin in settings.cors_origins.split(",")
+        if origin.strip()
+    }
+    if settings.frontend_url:
+        origins.add(settings.frontend_url.strip().rstrip("/"))
+    return origins
+
+
+def enforce_cookie_csrf(request: Request) -> None:
+    if request.method.upper() not in _UNSAFE_METHODS:
+        return
+    allowed = _allowed_origins()
+    origin = request.headers.get("origin", "").strip().rstrip("/")
+    if origin:
+        if origin not in allowed:
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail="Origin not allowed",
+            )
+        return
+    referer = request.headers.get("referer", "").strip()
+    if referer:
+        parsed = urlsplit(referer)
+        referer_origin = f"{parsed.scheme}://{parsed.netloc}".rstrip("/")
+        if referer_origin not in allowed:
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail="Origin not allowed",
+            )
 
 
 def get_current_user(
-    token: str = Depends(oauth2_scheme),
+    request: Request,
+    bearer_token: str | None = Depends(oauth2_scheme),
     db: Session = Depends(get_db),
 ) -> User:
     credentials_exception = HTTPException(
@@ -21,6 +59,20 @@ def get_current_user(
         detail="Could not validate credentials",
         headers={"WWW-Authenticate": "Bearer"},
     )
+
+    using_cookie = False
+    token = bearer_token
+    if not token:
+        cookie_token = request.cookies.get(ACCESS_COOKIE_NAME)
+        if cookie_token:
+            token = cookie_token
+            using_cookie = True
+
+    if not token:
+        raise credentials_exception
+
+    if using_cookie:
+        enforce_cookie_csrf(request)
 
     try:
         payload = decode_access_token(token)

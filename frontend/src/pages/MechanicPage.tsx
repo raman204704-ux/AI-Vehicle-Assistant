@@ -9,6 +9,7 @@ import {
   X,
 } from "lucide-react";
 import { useEffect, useRef, useState, type ChangeEvent, type FormEvent } from "react";
+import ReactMarkdown from "react-markdown";
 
 import {
   api,
@@ -42,6 +43,7 @@ export function MechanicPage() {
   const [error, setError] = useState("");
   const bottomRef = useRef<HTMLDivElement>(null);
   const photoInputRef = useRef<HTMLInputElement>(null);
+  const skipFetchSessionIdRef = useRef<number | null>(null);
 
   useEffect(() => {
     let cancelled = false;
@@ -78,6 +80,10 @@ export function MechanicPage() {
     let cancelled = false;
     if (!sessionId) {
       setMessages([]);
+      return;
+    }
+    if (skipFetchSessionIdRef.current === sessionId) {
+      skipFetchSessionIdRef.current = null;
       return;
     }
     setLoadingMessages(true);
@@ -184,6 +190,7 @@ export function MechanicPage() {
           },
         );
       }
+      skipFetchSessionIdRef.current = result.session_id;
       setSessionId(result.session_id);
       const history = await api<DiagnosticMessage[]>(
         `/mechanic/sessions/${result.session_id}/messages`,
@@ -331,7 +338,13 @@ export function MechanicPage() {
                       <span className="message-avatar"><Sparkles size={14} /></span>
                     )}
                     <div className="message-content">
-                      <div className="message-bubble">{message.content}</div>
+                      <div className="message-bubble">
+                        {message.role === "assistant" ? (
+                          <ReactMarkdown>{message.content}</ReactMarkdown>
+                        ) : (
+                          message.content
+                        )}
+                      </div>
                       <small>
                         {new Date(message.created_at).toLocaleTimeString([], {
                           hour: "2-digit",
@@ -406,6 +419,8 @@ export function MechanicPage() {
                 </div>
               )}
               <textarea
+                id="mechanic-question"
+                name="question"
                 value={question}
                 onChange={(event) => setQuestion(event.target.value)}
                 placeholder={

@@ -65,6 +65,16 @@ _DOCUMENTATION_TERMS = {
     "interval",
     "owner",
 }
+_EXCLUDED_NON_AUTO_SUBDOMAINS = (
+    "powerequipment.",
+    "marine.",
+    "generators.",
+    "lawnmowers.",
+    "snowblowers.",
+    "outboard.",
+    "atv.",
+)
+_YEAR_PATTERN = re.compile(r"\b(19[6-9]\d|20[0-3]\d)\b")
 CITATION_VALIDATION_FALLBACK = (
     "I couldn't verify the generated citations against the retrieved sources, "
     "so I can't provide a grounded maintenance answer. Please consult the "
@@ -119,6 +129,49 @@ class RAGService:
             return False
 
     @staticmethod
+    def _is_excluded_non_auto_host(host: str) -> bool:
+        normalized = host.casefold().rstrip(".")
+        return any(
+            normalized.startswith(prefix) or f".{prefix}" in normalized
+            for prefix in _EXCLUDED_NON_AUTO_SUBDOMAINS
+        )
+
+    @staticmethod
+    def _vehicle_match_score(
+        title: str,
+        url: str,
+        content: str,
+        vehicle: dict[str, Any] | None,
+    ) -> float:
+        if not vehicle:
+            return 0.0
+        header_text = f"{title} {url}".casefold()
+        sample_text = f"{header_text} {content[:2000]}".casefold()
+        score = 0.0
+        model_slug = (vehicle.get("model") or "").strip().casefold()
+        if model_slug and model_slug in header_text:
+            score += 3.0
+        elif model_slug and model_slug in sample_text:
+            score += 1.5
+
+        market = (vehicle.get("market") or "").strip().casefold()
+        if market and market in sample_text:
+            score += 0.75
+
+        target_year = vehicle.get("year")
+        if isinstance(target_year, int):
+            target_str = str(target_year)
+            if target_str in header_text:
+                score += 2.5
+            elif target_str in sample_text:
+                score += 1.0
+            else:
+                header_years = [int(y) for y in _YEAR_PATTERN.findall(header_text)]
+                if header_years and all(abs(y - target_year) >= 4 for y in header_years):
+                    score -= 3.0
+        return score
+
+    @staticmethod
     def _source_quality(
         host: str,
         manufacturer: str,
@@ -126,6 +179,8 @@ class RAGService:
         url: str = "",
     ) -> tuple[int, str]:
         normalized_host = host.casefold().rstrip(".")
+        if RAGService._is_excluded_non_auto_host(normalized_host):
+            return 0, "unrelated_product_line"
         documentation_text = f"{title} {url}".casefold()
         domains = RAGService._official_manufacturer_domains(manufacturer)
         if RAGService._host_matches_domain(normalized_host, domains):
@@ -207,11 +262,15 @@ class RAGService:
         self,
         search_results: list[dict[str, Any]],
         manufacturer: str,
+        vehicle: dict[str, Any] | None = None,
     ) -> list[dict[str, Any]]:
         unique_results: dict[str, dict[str, Any]] = {}
         for result in search_results:
             url = result.get("url")
             if not isinstance(url, str) or not self._is_public_source_url(url):
+                continue
+            host = urlsplit(url).hostname or ""
+            if self._is_excluded_non_auto_host(host):
                 continue
             unique_results.setdefault(url, result)
 
@@ -228,8 +287,16 @@ class RAGService:
                 extracted["title"],
                 extracted["url"],
             )
+            if priority == 0:
+                continue
             extracted["source_priority"] = priority
             extracted["source_type"] = source_type
+            extracted["vehicle_match_score"] = self._vehicle_match_score(
+                extracted["title"],
+                extracted["url"],
+                extracted["content"],
+                vehicle,
+            )
             extracted_documents.append(extracted)
 
         if needs_extraction:
@@ -249,12 +316,21 @@ class RAGService:
                     extracted["title"],
                     extracted["url"],
                 )
+                if priority == 0:
+                    continue
                 extracted["source_priority"] = priority
                 extracted["source_type"] = source_type
+                extracted["vehicle_match_score"] = self._vehicle_match_score(
+                    extracted["title"],
+                    extracted["url"],
+                    extracted["content"],
+                    vehicle,
+                )
                 extracted_documents.append(extracted)
 
         extracted_documents.sort(
             key=lambda document: (
+                document.get("vehicle_match_score", 0.0),
                 document["source_priority"],
                 document["score"],
             ),
@@ -427,6 +503,7 @@ class RAGService:
         documents = self._extract_documents(
             search_results,
             vehicle["manufacturer"],
+            vehicle=vehicle,
         )
 
         retrieval_query = " ".join(
@@ -464,6 +541,20 @@ class RAGService:
                 retrieved,
                 top_k=settings.rag_result_limit,
             )
+        reranked = sorted(
+            reranked,
+            key=lambda item: (
+                item.get("combined_score", 0.0)
+                + 0.08
+                * self._vehicle_match_score(
+                    str(item.get("metadata", {}).get("source_title", "")),
+                    str(item.get("metadata", {}).get("source_url", "")),
+                    str(item.get("content", "")),
+                    vehicle,
+                )
+            ),
+            reverse=True,
+        )
         context, sources = self._build_answer_context(reranked)
         vehicle_description = ", ".join(
             part

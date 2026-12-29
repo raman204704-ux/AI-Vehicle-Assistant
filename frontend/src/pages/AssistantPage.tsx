@@ -1,5 +1,6 @@
 import { ArrowUpRight, Bot, BookOpenCheck, Send, Sparkles } from "lucide-react";
 import { useState, type FormEvent } from "react";
+import ReactMarkdown from "react-markdown";
 
 import { api, type AssistantResponse, type Source } from "../api";
 import { useVehicle } from "../components/AppShell";
@@ -111,9 +112,11 @@ export function AssistantPage() {
                   </strong>
                 </span>
               </div>
-              <label className="field">
+              <label className="field" htmlFor="assistant-question">
                 <span>Your maintenance question</span>
                 <textarea
+                  id="assistant-question"
+                  name="question"
                   value={question}
                   onChange={(event) => setQuestion(event.target.value)}
                   placeholder="What should I know about my next scheduled service?"
@@ -127,18 +130,22 @@ export function AssistantPage() {
                 </small>
               </label>
               <div className="form-grid two">
-                <label className="field">
+                <label className="field" htmlFor="assistant-engine">
                   <span>Engine (optional)</span>
                   <input
+                    id="assistant-engine"
+                    name="engine"
                     value={engine}
                     onChange={(event) => setEngine(event.target.value)}
                     placeholder="e.g. 1.5L diesel"
                     maxLength={100}
                   />
                 </label>
-                <label className="field">
+                <label className="field" htmlFor="assistant-market">
                   <span>Country or market (optional)</span>
                   <input
+                    id="assistant-market"
+                    name="market"
                     value={market}
                     onChange={(event) => setMarket(event.target.value)}
                     placeholder="e.g. India"
@@ -177,7 +184,9 @@ export function AssistantPage() {
                 <span><BookOpenCheck size={16} /></span>
                 <p>{answer.question}</p>
               </div>
-              <div className="answer-body">{answer.answer}</div>
+              <div className="answer-body">
+                <ReactMarkdown>{answer.answer}</ReactMarkdown>
+              </div>
               <div className="answer-sources">
                 <div className="subsection-heading">
                   <div>

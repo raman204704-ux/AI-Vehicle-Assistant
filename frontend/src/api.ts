@@ -1,7 +1,7 @@
 const API_BASE = (import.meta.env.VITE_API_URL ?? "http://localhost:8000")
   .replace(/\/+$/, "");
 
-const TOKEN_KEY = "motorly_access_token";
+const LEGACY_TOKEN_KEY = "motorly_access_token";
 
 export interface User {
   id: number;
@@ -191,6 +191,7 @@ export interface ExpenseRecord {
   id: number;
   vehicle_id: number;
   service_record_id: number | null;
+  document_id?: number | null;
   category: string;
   amount: number;
   expense_date: string;
@@ -203,6 +204,13 @@ export interface ExpenseInput {
   amount: number;
   expense_date: string;
   description: string | null;
+}
+
+export interface ExpenseUpdateInput {
+  category?: string;
+  amount?: number;
+  expense_date?: string;
+  description?: string | null;
 }
 
 export interface Reminder {
@@ -364,25 +372,42 @@ function readErrorDetail(payload: unknown): string | null {
   return null;
 }
 
-export function getToken(): string | null {
-  return window.localStorage.getItem(TOKEN_KEY);
-}
-
-export function saveToken(token: string): void {
-  window.localStorage.setItem(TOKEN_KEY, token);
-}
-
 export function clearToken(): void {
-  window.localStorage.removeItem(TOKEN_KEY);
+  window.localStorage.removeItem(LEGACY_TOKEN_KEY);
+}
+
+const _NO_REFRESH_PATHS = new Set([
+  "/auth/login",
+  "/auth/register",
+  "/auth/google",
+  "/auth/refresh",
+  "/auth/logout",
+  "/auth/forgot-password",
+  "/auth/reset-password",
+]);
+
+let refreshPromise: Promise<boolean> | null = null;
+
+async function attemptSessionRefresh(): Promise<boolean> {
+  if (refreshPromise) return refreshPromise;
+  refreshPromise = fetch(`${API_BASE}/auth/refresh`, {
+    method: "POST",
+    credentials: "include",
+  })
+    .then((res) => res.ok)
+    .catch(() => false)
+    .finally(() => {
+      refreshPromise = null;
+    });
+  return refreshPromise;
 }
 
 export async function api<T>(
   path: string,
   init: RequestInit = {},
+  _retried = false,
 ): Promise<T> {
   const headers = new Headers(init.headers);
-  const token = getToken();
-  if (token) headers.set("Authorization", `Bearer ${token}`);
 
   if (
     init.body !== undefined &&
@@ -395,11 +420,26 @@ export async function api<T>(
 
   let response: Response;
   try {
-    response = await fetch(`${API_BASE}${path}`, { ...init, headers });
+    response = await fetch(`${API_BASE}${path}`, {
+      ...init,
+      headers,
+      credentials: "include",
+    });
   } catch {
     throw new Error(
       `Can't reach the API at ${API_BASE}. Check that the backend is running.`,
     );
+  }
+
+  if (
+    response.status === 401 &&
+    !_retried &&
+    !_NO_REFRESH_PATHS.has(path.split("?")[0])
+  ) {
+    const refreshed = await attemptSessionRefresh();
+    if (refreshed) {
+      return api<T>(path, init, true);
+    }
   }
 
   if (response.status === 204) return undefined as T;
@@ -407,7 +447,7 @@ export async function api<T>(
   const payload: unknown = await response.json().catch(() => null);
   if (!response.ok) {
     const detail = readErrorDetail(payload);
-    if (response.status === 401) {
+    if (response.status === 401 && !_NO_REFRESH_PATHS.has(path.split("?")[0])) {
       clearToken();
       window.dispatchEvent(new Event("motorly:unauthorized"));
     }
@@ -417,13 +457,16 @@ export async function api<T>(
 }
 
 export async function downloadDocument(documentId: number): Promise<Blob> {
-  const headers = new Headers();
-  const token = getToken();
-  if (token) headers.set("Authorization", `Bearer ${token}`);
-  const response = await fetch(
+  let response = await fetch(
     `${API_BASE}/documents/${documentId}/download`,
-    { headers },
+    { credentials: "include" },
   );
+  if (response.status === 401 && (await attemptSessionRefresh())) {
+    response = await fetch(
+      `${API_BASE}/documents/${documentId}/download`,
+      { credentials: "include" },
+    );
+  }
   if (!response.ok) {
     const payload: unknown = await response.json().catch(() => null);
     throw new Error(readErrorDetail(payload) ?? "Could not download document");
