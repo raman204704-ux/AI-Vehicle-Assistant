@@ -12,6 +12,7 @@ import {
   LogOut,
   Menu,
   ReceiptText,
+  Settings,
   ShieldCheck,
   WifiOff,
   Wrench,
@@ -338,7 +339,7 @@ export function AppShell() {
                 <strong>{user?.email.split("@")[0]}</strong>
                 <small>{user?.email}</small>
               </span>
-              <LogOut size={16} />
+              <Settings size={16} />
             </button>
           </div>
         </aside>

@@ -11,6 +11,7 @@ from app.services.rag.answer_generator import AnswerGenerator
 from app.services.rag.chunking import TextChunker
 from app.services.rag.content_extractor import ContentExtractor
 from app.services.rag.embeddings import EmbeddingService
+from app.services.rag.errors import RAGProviderError
 from app.services.rag.reranker import Reranker
 from app.services.rag.retrieval import RetrievalService
 from app.services.rag.vector_store import VectorStore
@@ -300,7 +301,17 @@ class RAGService:
             extracted_documents.append(extracted)
 
         if needs_extraction:
-            expanded = self.web_search.extract(list(needs_extraction))
+            try:
+                expanded = self.web_search.extract(list(needs_extraction))
+            except RAGProviderError as error:
+                if not extracted_documents:
+                    raise
+                logger.warning(
+                    "Supplementary web extraction failed; continuing with %d already-extracted documents: %s",
+                    len(extracted_documents),
+                    error,
+                )
+                expanded = {}
             for url, result in needs_extraction.items():
                 extracted_result = expanded.get(url)
                 if extracted_result is None:

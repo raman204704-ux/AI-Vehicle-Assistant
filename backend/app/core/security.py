@@ -89,7 +89,7 @@ def set_auth_cookies(
         secure=secure,
         samesite=samesite,
         max_age=settings.refresh_token_expire_days * 86400,
-        path="/auth",
+        path="/",
     )
 
 
@@ -107,5 +107,5 @@ def clear_auth_cookies(response: Response) -> None:
         httponly=True,
         secure=secure,
         samesite=samesite,
-        path="/auth",
+        path="/",
     )

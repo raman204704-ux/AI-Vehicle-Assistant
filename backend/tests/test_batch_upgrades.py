@@ -227,7 +227,7 @@ class BatchUpgradeTests(unittest.TestCase):
 
             # Reusing revoked old refresh token fails and revokes all sessions
             self.client.cookies.clear()
-            self.client.cookies.set(REFRESH_COOKIE_NAME, old_refresh, path="/auth")
+            self.client.cookies.set(REFRESH_COOKIE_NAME, old_refresh, path="/")
             reuse = self.client.post("/auth/refresh")
             self.assertEqual(reuse.status_code, 401)
             with Session(self.engine) as db:

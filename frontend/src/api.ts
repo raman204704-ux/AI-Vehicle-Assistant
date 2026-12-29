@@ -1,5 +1,15 @@
-const API_BASE = (import.meta.env.VITE_API_URL ?? "http://localhost:8000")
+const CONFIGURED_API_BASE = (import.meta.env.VITE_API_URL ?? "http://localhost:8000")
   .replace(/\/+$/, "");
+
+// Route hosted Vercel traffic through the same-origin /api rewrite in vercel.json
+// so HttpOnly session cookies stay first-party in all browsers (including Safari ITP)
+// even when VITE_API_URL still points directly at Render.
+const API_BASE =
+  typeof window !== "undefined" &&
+  window.location.hostname.endsWith(".vercel.app") &&
+  CONFIGURED_API_BASE.startsWith("https://ai-vehicle-assistant.onrender.com")
+    ? "/api"
+    : CONFIGURED_API_BASE;
 
 const LEGACY_TOKEN_KEY = "motorly_access_token";
 
