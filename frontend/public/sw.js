@@ -1,5 +1,5 @@
-const STATIC_CACHE = "motorly-static-v1";
-const API_CACHE = "motorly-api-v2";
+const STATIC_CACHE = "motorly-static-v2";
+const API_CACHE = "motorly-api-v3";
 const APP_SHELL_URLS = [
   "/",
   "/index.html",
@@ -17,17 +17,30 @@ const CACHEABLE_API_PREFIXES = [
   "/reminders",
 ];
 
+function normalizedApiPath(pathname) {
+  if (pathname === "/api") return "/";
+  if (pathname.startsWith("/api/")) return pathname.slice(4);
+  return pathname;
+}
+
+function isApiRequest(url) {
+  return url.pathname === "/api" || url.pathname.startsWith("/api/");
+}
+
 function isCacheableApiRequest(url) {
+  const path = normalizedApiPath(url.pathname);
   if (
-    url.pathname.includes("/download") ||
-    url.pathname.startsWith("/auth") ||
-    url.pathname.startsWith("/admin") ||
-    url.pathname.startsWith("/assistant") ||
-    url.pathname.startsWith("/mechanic")
+    path.includes("/download") ||
+    path.startsWith("/auth") ||
+    path.startsWith("/admin") ||
+    path.startsWith("/assistant") ||
+    path.startsWith("/mechanic") ||
+    path.startsWith("/health") ||
+    path.startsWith("/ready")
   ) {
     return false;
   }
-  return CACHEABLE_API_PREFIXES.some((prefix) => url.pathname.startsWith(prefix));
+  return CACHEABLE_API_PREFIXES.some((prefix) => path.startsWith(prefix));
 }
 
 self.addEventListener("install", (event) => {
@@ -68,7 +81,31 @@ self.addEventListener("fetch", (event) => {
   const url = new URL(request.url);
   const isSameOrigin = url.origin === self.location.origin;
 
-  if (isSameOrigin && request.mode === "navigate") {
+  // Never serve API traffic from STATIC_CACHE.
+  if (isApiRequest(url) || !isSameOrigin) {
+    if (!isCacheableApiRequest(url)) {
+      return;
+    }
+    event.respondWith(
+      caches.open(API_CACHE).then(async (cache) => {
+        try {
+          const response = await fetch(request);
+          const cacheControl = response.headers.get("Cache-Control") || "";
+          if (response.ok && !cacheControl.includes("no-store")) {
+            void cache.put(request.url, response.clone());
+          }
+          return response;
+        } catch {
+          const cached = await cache.match(request.url);
+          if (cached) return cached;
+          throw new Error("Offline and no cached API response available");
+        }
+      })
+    );
+    return;
+  }
+
+  if (request.mode === "navigate") {
     event.respondWith(
       fetch(request)
         .then((response) => {
@@ -86,39 +123,17 @@ self.addEventListener("fetch", (event) => {
     return;
   }
 
-  if (isSameOrigin) {
-    event.respondWith(
-      caches.open(STATIC_CACHE).then(async (cache) => {
-        const cached = await cache.match(request);
-        if (cached) return cached;
-        const response = await fetch(request);
-        if (response.ok) {
-          void cache.put(request, response.clone());
-        }
-        return response;
-      })
-    );
-    return;
-  }
-
-  if (isCacheableApiRequest(url)) {
-    event.respondWith(
-      caches.open(API_CACHE).then(async (cache) => {
-        try {
-          const response = await fetch(request);
-          const cacheControl = response.headers.get("Cache-Control") || "";
-          if (response.ok && !cacheControl.includes("no-store")) {
-            void cache.put(request.url, response.clone());
-          }
-          return response;
-        } catch {
-          const cached = await cache.match(request.url);
-          if (cached) return cached;
-          throw new Error("Offline and no cached API response available");
-        }
-      })
-    );
-  }
+  event.respondWith(
+    caches.open(STATIC_CACHE).then(async (cache) => {
+      const cached = await cache.match(request);
+      if (cached) return cached;
+      const response = await fetch(request);
+      if (response.ok) {
+        void cache.put(request, response.clone());
+      }
+      return response;
+    })
+  );
 });
 
 self.addEventListener("push", (event) => {
