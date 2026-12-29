@@ -1,5 +1,5 @@
 const STATIC_CACHE = "motorly-static-v1";
-const API_CACHE = "motorly-api-v1";
+const API_CACHE = "motorly-api-v2";
 const APP_SHELL_URLS = [
   "/",
   "/index.html",
@@ -10,18 +10,23 @@ const APP_SHELL_URLS = [
 ];
 
 const CACHEABLE_API_PREFIXES = [
-  "/auth/me",
   "/vehicles",
-  "/services",
-  "/documents",
-  "/expenses",
+  "/service-records",
+  "/analytics",
+  "/maintenance",
   "/reminders",
-  "/dashboard",
-  "/predictions",
 ];
 
 function isCacheableApiRequest(url) {
-  if (url.pathname.includes("/download")) return false;
+  if (
+    url.pathname.includes("/download") ||
+    url.pathname.startsWith("/auth") ||
+    url.pathname.startsWith("/admin") ||
+    url.pathname.startsWith("/assistant") ||
+    url.pathname.startsWith("/mechanic")
+  ) {
+    return false;
+  }
   return CACHEABLE_API_PREFIXES.some((prefix) => url.pathname.startsWith(prefix));
 }
 
@@ -101,7 +106,8 @@ self.addEventListener("fetch", (event) => {
       caches.open(API_CACHE).then(async (cache) => {
         try {
           const response = await fetch(request);
-          if (response.ok) {
+          const cacheControl = response.headers.get("Cache-Control") || "";
+          if (response.ok && !cacheControl.includes("no-store")) {
             void cache.put(request.url, response.clone());
           }
           return response;

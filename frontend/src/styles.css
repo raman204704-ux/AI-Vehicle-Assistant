@@ -919,7 +919,9 @@ textarea:focus-visible {
 .status-badge.active,
 .status-badge.manual,
 .status-badge.not-due,
-.status-badge.processed {
+.status-badge.processed,
+.status-badge.configured,
+.status-badge.admin {
   color: #34774d;
   background: #eaf5ec;
 }

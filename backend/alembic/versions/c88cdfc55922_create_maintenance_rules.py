@@ -37,7 +37,7 @@ def upgrade() -> None:
     sa.Column('effective_date', sa.Date(), nullable=True),
     sa.Column('verified_at', sa.Date(), nullable=False),
     sa.Column('is_active', sa.Boolean(), server_default='true', nullable=False),
-    sa.Column('created_at', sa.DateTime(timezone=True), server_default=sa.text('now()'), nullable=True),
+    sa.Column('created_at', sa.DateTime(timezone=True), server_default=sa.text('CURRENT_TIMESTAMP'), nullable=True),
     sa.CheckConstraint('interval_km IS NOT NULL OR interval_months IS NOT NULL', name='ck_maintenance_rules_has_interval'),
     sa.CheckConstraint('interval_km IS NULL OR interval_km > 0', name='ck_maintenance_rules_interval_km_positive'),
     sa.CheckConstraint('interval_months IS NULL OR interval_months > 0', name='ck_maintenance_rules_interval_months_positive'),

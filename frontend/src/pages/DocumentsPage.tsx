@@ -64,6 +64,7 @@ export function DocumentsPage() {
   const [deletingDoc, setDeletingDoc] = useState<DocumentRecord | null>(null);
   const [deletingBusy, setDeletingBusy] = useState(false);
   const [savingMeta, setSavingMeta] = useState(false);
+  const [editError, setEditError] = useState("");
   const [editType, setEditType] = useState("");
   const [editStartDate, setEditStartDate] = useState("");
   const [editExpiryDate, setEditExpiryDate] = useState("");
@@ -182,6 +183,7 @@ export function DocumentsPage() {
 
   function openEditMetadata(doc: DocumentRecord) {
     const data = doc.extracted_data ?? {};
+    setEditError("");
     setEditingDoc(doc);
     setEditType(doc.document_type ?? "");
     setEditStartDate(typeof data.start_date === "string" ? data.start_date : "");
@@ -200,7 +202,7 @@ export function DocumentsPage() {
     event.preventDefault();
     if (!editingDoc) return;
     setSavingMeta(true);
-    setError("");
+    setEditError("");
     try {
       await api<DocumentRecord>(`/documents/${editingDoc.id}/metadata`, {
         method: "PATCH",
@@ -215,10 +217,11 @@ export function DocumentsPage() {
         }),
       });
       setEditingDoc(null);
+      setEditError("");
       toast.success("Updated document details.");
       await loadDocuments();
     } catch (reason) {
-      setError(
+      setEditError(
         reason instanceof Error ? reason.message : "Could not update document details",
       );
     } finally {
@@ -590,9 +593,18 @@ export function DocumentsPage() {
       {editingDoc && (
         <Modal
           title={`Edit details · ${editingDoc.file_name}`}
-          onClose={() => setEditingDoc(null)}
+          onClose={() => {
+            setEditError("");
+            setEditingDoc(null);
+          }}
         >
           <form className="form-stack" onSubmit={(e) => void saveMetadata(e)}>
+            {editError && (
+              <ErrorBanner
+                message={editError}
+                onDismiss={() => setEditError("")}
+              />
+            )}
             <label className="field">
               <span>Document type</span>
               <select
@@ -673,7 +685,10 @@ export function DocumentsPage() {
               <button
                 type="button"
                 className="button secondary"
-                onClick={() => setEditingDoc(null)}
+                onClick={() => {
+                  setEditError("");
+                  setEditingDoc(null);
+                }}
               >
                 <X size={16} /> Cancel
               </button>

@@ -94,15 +94,22 @@ function toRulePayload(form: RuleFormState): MaintenanceRuleInput {
   };
 }
 
+function parseUtcDate(iso?: string | null): number {
+  if (!iso) return Number.NaN;
+  const trimmed = iso.trim();
+  const hasTimezone = /(?:[zZ]|[+-]\d{2}:\d{2})$/.test(trimmed);
+  return new Date(hasTimezone ? trimmed : `${trimmed}Z`).getTime();
+}
+
 function isOnlineRecently(iso?: string | null): boolean {
-  if (!iso) return false;
-  const diffMs = Date.now() - new Date(iso).getTime();
-  return Number.isFinite(diffMs) && diffMs >= 0 && diffMs <= 5 * 60 * 1000;
+  const ts = parseUtcDate(iso);
+  if (!Number.isFinite(ts)) return false;
+  const diffMs = Date.now() - ts;
+  return diffMs >= 0 && diffMs <= 5 * 60 * 1000;
 }
 
 function formatRelativeTime(iso?: string | null): string {
-  if (!iso) return "Never";
-  const ts = new Date(iso).getTime();
+  const ts = parseUtcDate(iso);
   if (!Number.isFinite(ts)) return "Never";
   const diffSec = Math.max(0, Math.floor((Date.now() - ts) / 1000));
   if (diffSec < 60) return "Just now";
@@ -475,7 +482,7 @@ export function AdminPage() {
                       <div className="admin-integration-item" key={key}>
                         <span>{key.replaceAll("_", " ")}</span>
                         <StatusBadge
-                          status={enabled ? "processed" : "missing"}
+                          status={enabled ? "configured" : "missing"}
                         />
                       </div>
                     ))}
@@ -541,7 +548,7 @@ export function AdminPage() {
                             </td>
                             <td>
                               <StatusBadge
-                                status={item.is_admin ? "processed" : "manual"}
+                                status={item.is_admin ? "admin" : "member"}
                               />
                             </td>
                             <td>

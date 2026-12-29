@@ -27,7 +27,16 @@ function clearOfflineApiCache(): void {
     navigator.serviceWorker.controller.postMessage({ type: "CLEAR_API_CACHE" });
   }
   if ("caches" in window) {
-    void window.caches.delete("motorly-api-v1").catch(() => undefined);
+    void window.caches
+      .keys()
+      .then((keys) =>
+        Promise.all(
+          keys
+            .filter((key) => key.startsWith("motorly-api-"))
+            .map((key) => window.caches.delete(key)),
+        ),
+      )
+      .catch(() => undefined);
   }
 }
 

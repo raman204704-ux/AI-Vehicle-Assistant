@@ -1,7 +1,6 @@
 from datetime import date
 from typing import TypedDict
 
-from sqlalchemy import func
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session
 
@@ -43,6 +42,14 @@ def get_user_vehicle(
     )
 
 
+def _normalize_service_type(service_type: str) -> str:
+    return " ".join(service_type.split()).casefold()
+
+
+def _collapse_whitespace(value: str) -> str:
+    return " ".join(value.split())
+
+
 def find_duplicate_service(
     db: Session,
     vehicle_id: int,
@@ -51,18 +58,20 @@ def find_duplicate_service(
     service_type: str,
     exclude_record_id: int | None = None,
 ) -> ServiceRecord | None:
-    normalized_type = service_type.strip().lower()
+    normalized_type = _normalize_service_type(service_type)
     query = db.query(ServiceRecord).filter(
         ServiceRecord.vehicle_id == vehicle_id,
         ServiceRecord.service_date == service_date,
         ServiceRecord.odometer_reading == odometer_reading,
-        func.lower(func.trim(ServiceRecord.service_type)) == normalized_type,
     )
 
     if exclude_record_id is not None:
         query = query.filter(ServiceRecord.id != exclude_record_id)
 
-    return query.first()
+    for candidate in query.all():
+        if _normalize_service_type(candidate.service_type) == normalized_type:
+            return candidate
+    return None
 
 
 def _sync_manual_service_expense(db: Session, record: ServiceRecord) -> None:
@@ -112,11 +121,12 @@ def create_service_record(
     if duplicate is not None:
         return {"duplicate": True, "record": duplicate}
 
+    cleaned_service_type = _collapse_whitespace(data.service_type)
     record = ServiceRecord(
         vehicle_id=vehicle_id,
         service_date=data.service_date,
         odometer_reading=data.odometer_reading,
-        service_type=data.service_type,
+        service_type=cleaned_service_type,
         description=data.description,
         workshop_name=data.workshop_name,
         total_cost=data.total_cost,
@@ -247,6 +257,8 @@ def update_service_record(
         return {"duplicate": True, "record": duplicate}
 
     for field, value in update_data.items():
+        if field == "service_type" and isinstance(value, str):
+            value = _collapse_whitespace(value)
         setattr(record, field, value)
 
     _sync_manual_service_expense(db, record)

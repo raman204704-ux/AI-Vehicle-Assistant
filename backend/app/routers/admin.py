@@ -112,8 +112,8 @@ def list_users(db: Session = Depends(get_db)) -> list[AdminUserSummary]:
             is_admin=u.is_admin,
             vehicle_count=vehicle_counts.get(u.id, 0),
             document_count=doc_counts.get(u.id, 0),
-            last_active_at=u.last_active_at,
-            created_at=u.created_at,
+            last_active_at=_as_utc(u.last_active_at),
+            created_at=_as_utc(u.created_at),
         )
         for u in users
     ]
@@ -166,8 +166,8 @@ def update_user(
         is_admin=target.is_admin,
         vehicle_count=vehicle_count,
         document_count=document_count,
-        last_active_at=target.last_active_at,
-        created_at=target.created_at,
+        last_active_at=_as_utc(target.last_active_at),
+        created_at=_as_utc(target.created_at),
     )
 
 

@@ -402,6 +402,14 @@ def update_document_metadata(
             data[key] = value
 
     document.extracted_data = data or None
+    if document.file_type == "application/x-metadata":
+        label = (document.document_type or "document").replace("_", " ").strip().title()
+        doc_number = data.get("document_number")
+        document.file_name = (
+            f"{label} ({doc_number})"
+            if isinstance(doc_number, str) and doc_number.strip()
+            else f"{label} Record"
+        )[:255]
     sync_document_expense(db, document)
     db.commit()
     db.refresh(document)

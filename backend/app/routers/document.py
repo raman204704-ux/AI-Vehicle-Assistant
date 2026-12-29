@@ -230,11 +230,6 @@ def patch_document_metadata(
     )
     if document is None:
         raise HTTPException(status_code=404, detail="Document not found")
-    if not document.file_path or document.file_type == "application/x-metadata":
-        raise HTTPException(
-            status_code=404,
-            detail="No file is attached to this document record",
-        )
 
     return update_document_metadata(
         db,
@@ -347,13 +342,11 @@ def delete_document(
     )
     if document is None:
         raise HTTPException(status_code=404, detail="Document not found")
-    if not document.file_path or document.file_type == "application/x-metadata":
-        raise HTTPException(
-            status_code=404,
-            detail="No file is attached to this document record",
-        )
 
-    original_path = document.file_path
+    is_metadata_only = (
+        not document.file_path or document.file_type == "application/x-metadata"
+    )
+    original_path = "" if is_metadata_only else document.file_path
     trash_path: str | None = None
     if original_path:
         try:

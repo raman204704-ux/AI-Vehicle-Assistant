@@ -273,10 +273,17 @@ def dispatch_all_due_alerts(db: Session, today: date | None = None) -> dict[str,
                 emails_sent += 1
             if sent["whatsapp_sent"]:
                 whatsapps_sent += 1
-            data["last_expiry_alert_marker"] = alert_marker
-            doc.extracted_data = data
-            db.commit()
-            document_alerts += 1
+            if sent["email_sent"] or sent["whatsapp_sent"]:
+                data["last_expiry_alert_marker"] = alert_marker
+                doc.extracted_data = data
+                db.commit()
+                document_alerts += 1
+            else:
+                logger.warning(
+                    "Skipped marking document %s expiry alert %s as sent because no channel succeeded",
+                    doc.id,
+                    alert_marker,
+                )
 
     return {
         "notifications_created": notifications_created,
