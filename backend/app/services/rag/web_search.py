@@ -1,3 +1,4 @@
+from concurrent.futures import ThreadPoolExecutor
 import logging
 from typing import Any
 
@@ -78,16 +79,39 @@ class WebSearchService:
         return [result for result in results if isinstance(result, dict)]
 
     def search_many(self, queries: list[str]) -> list[dict[str, Any]]:
+        if not queries:
+            return []
+        if len(queries) == 1:
+            return self.search(queries[0])
+
+        per_query_results: list[list[dict[str, Any]]] = [[] for _ in queries]
+        errors: list[Exception] = []
+        with ThreadPoolExecutor(max_workers=min(len(queries), 4)) as executor:
+            futures = [executor.submit(self.search, query) for query in queries]
+            for index, future in enumerate(futures):
+                try:
+                    per_query_results[index] = future.result()
+                except (RAGConfigurationError, RAGProviderError) as error:
+                    logger.warning(
+                        "Parallel web search query %d failed: %s",
+                        index,
+                        error,
+                    )
+                    errors.append(error)
+
         results: list[dict[str, Any]] = []
         seen_urls: set[str] = set()
-        for query in queries:
-            for result in self.search(query):
+        for batch in per_query_results:
+            for result in batch:
                 url = result.get("url")
                 if isinstance(url, str):
                     if url in seen_urls:
                         continue
                     seen_urls.add(url)
                 results.append(result)
+
+        if not results and errors:
+            raise errors[0]
         return results
 
     def extract(self, urls: list[str]) -> dict[str, dict[str, Any]]:

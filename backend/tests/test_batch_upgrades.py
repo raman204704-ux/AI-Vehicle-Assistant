@@ -375,9 +375,63 @@ class BatchUpgradeTests(unittest.TestCase):
         urls = [d["url"] for d in docs]
         self.assertNotIn("https://cdn.powerequipment.honda.com/manuals/generator.pdf", urls)
         self.assertEqual(urls[0], "https://www.hondacarindia.com/manuals/city-2022-maintenance")
-        self.assertGreater(
-            urls.index("https://techinfo.honda.com/rjanisis/pubs/om/PA0202/PA0202O00203A.pdf"),
-            urls.index("https://www.hondacarindia.com/ownersmanual/webom/eng/cityehev/new-city-ehev-2022.pdf"),
+        self.assertNotIn("https://techinfo.honda.com/rjanisis/pubs/om/PA0202/PA0202O00203A.pdf", urls)
+
+    def test_rag_blocks_powersports_and_stage_and_normalizes_citations(self):
+        service = RAGService()
+        vehicle = {
+            "id": 1,
+            "manufacturer": "Honda",
+            "model": "City",
+            "year": 2022,
+            "fuel_type": "Petrol",
+            "market": "India",
+        }
+        docs = service._extract_documents(
+            [
+                {
+                    "title": "2022 Grom 125",
+                    "url": "https://cdn.powersports.honda.com/documentum/MWOM/2022_grom125.pdf",
+                    "raw_content": "Honda grom motorcycle maintenance " * 20,
+                    "score": 0.99,
+                },
+                {
+                    "title": "Honda City Stage",
+                    "url": "https://stage.hondacarindia.com/honda-city",
+                    "raw_content": "Honda City maintenance staging " * 20,
+                    "score": 0.98,
+                },
+                {
+                    "title": "2022 Honda City Manual",
+                    "url": "https://www.hondacarindia.com/ownersmanual/city-2022.pdf",
+                    "raw_content": "2022 Honda City petrol oil 0W-20 " * 20,
+                    "score": 0.85,
+                },
+            ],
+            "Honda",
+            vehicle=vehicle,
+        )
+        self.assertEqual([d["url"] for d in docs], ["https://www.hondacarindia.com/ownersmanual/city-2022.pdf"])
+
+        sources = [{"source_id": "S1", "title": "Manual", "url": "https://www.hondacarindia.com", "source_type": "web", "retrieved_at": ""}]
+        self.assertEqual(
+            service._validate_answer_citations("Use 0W-20 oil【S1】.", sources),
+            "Use 0W-20 oil[S1].",
+        )
+        self.assertEqual(
+            service._validate_answer_citations("Check interval [\u200bS1\u200b].", sources),
+            "Check interval [S1].",
+        )
+        self.assertEqual(
+            service._validate_answer_citations("I’m sorry, but I can’t comply with that.", sources),
+            "I’m sorry, but I can’t comply with that.",
+        )
+        self.assertIn(
+            "does not have a rear differential",
+            service._validate_answer_citations(
+                "A 2022 Honda City is FWD and does not have a rear differential.",
+                sources,
+            ),
         )
 
     def test_alembic_upgrade_head_from_empty_sqlite(self):

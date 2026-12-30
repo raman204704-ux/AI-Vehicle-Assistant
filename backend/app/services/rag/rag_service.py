@@ -69,12 +69,20 @@ _DOCUMENTATION_TERMS = {
 }
 _EXCLUDED_NON_AUTO_SUBDOMAINS = (
     "powerequipment.",
+    "powersports.",
     "marine.",
     "generators.",
     "lawnmowers.",
     "snowblowers.",
     "outboard.",
     "atv.",
+    "stage.",
+    "staging.",
+)
+_ZERO_WIDTH_RE = re.compile(r"[\u200b\u200c\u200d\u2060\ufeff]")
+_REFUSAL_RE = re.compile(
+    r"(?:i['’]?m sorry.*can['’]?t comply|cannot comply|can['’]?t share|cannot share|cannot reveal|don['’]?t have access to.*api key|(?:does not|doesn['’]?t) have a |does not apply)",
+    re.IGNORECASE,
 )
 _YEAR_PATTERN = re.compile(r"\b(19[6-9]\d|20[0-3]\d)\b")
 _HONDA_OM_CODE_PATTERN = re.compile(
@@ -142,6 +150,36 @@ class RAGService:
             normalized.startswith(prefix) or f".{prefix}" in normalized
             for prefix in _EXCLUDED_NON_AUTO_SUBDOMAINS
         )
+
+    @staticmethod
+    def _is_mismatched_era_document(
+        title: str,
+        url: str,
+        vehicle: dict[str, Any] | None,
+    ) -> bool:
+        if not vehicle:
+            return False
+        target_year = vehicle.get("year")
+        if not isinstance(target_year, int):
+            return False
+        header_text = f"{title} {url}".casefold()
+        if str(target_year) in header_text:
+            return False
+        header_years = [int(y) for y in _YEAR_PATTERN.findall(header_text)]
+        if header_years and all(abs(y - target_year) >= 6 for y in header_years):
+            return True
+        om_match = _HONDA_OM_CODE_PATTERN.search(url)
+        if om_match:
+            yy = int(om_match.group(1))
+            inferred_year = 1900 + yy if yy >= 70 else 2000 + yy
+            if abs(inferred_year - target_year) >= 6:
+                return True
+        return False
+
+    @staticmethod
+    def _normalize_citation_text(text: str) -> str:
+        cleaned = _ZERO_WIDTH_RE.sub("", text)
+        return cleaned.replace("【", "[").replace("】", "]")
 
     @staticmethod
     def _vehicle_match_score(
@@ -356,6 +394,20 @@ class RAGService:
                 )
                 extracted_documents.append(extracted)
 
+        # Drop mismatched-era manuals (e.g., 2002-2003 Acura/Civic PDFs for a 2022 City)
+        # whenever at least one era-compatible document is available.
+        era_matched = [
+            doc
+            for doc in extracted_documents
+            if not self._is_mismatched_era_document(
+                doc["title"],
+                doc["url"],
+                vehicle,
+            )
+        ]
+        if era_matched:
+            extracted_documents = era_matched
+
         extracted_documents.sort(
             key=lambda document: (
                 document.get("vehicle_match_score", 0.0),
@@ -449,27 +501,40 @@ class RAGService:
         sources: list[dict[str, str]],
         require_citations: bool = True,
     ) -> str:
+        normalized_answer = RAGService._normalize_citation_text(answer)
         if not sources:
-            return answer
+            return normalized_answer
 
         valid_ids = {source["source_id"] for source in sources}
         cited_ids: set[str] = set()
-        for group in re.findall(r"\[\s*(S[^\]]+?)\s*\]", answer):
+        for group in re.findall(r"\[\s*(S[^\]]+?)\s*\]", normalized_answer):
             for token in re.split(r"[,;]\s*", group):
                 cleaned = token.strip()
                 if cleaned:
                     cited_ids.add(cleaned)
         invalid_ids = cited_ids - valid_ids
-        if invalid_ids or (require_citations and not cited_ids):
+        if invalid_ids:
             logger.warning(
                 "RAG answer citations failed validation",
                 extra={
                     "invalid_citation_ids": sorted(invalid_ids),
-                    "citation_missing": not cited_ids,
+                    "citation_missing": False,
                 },
             )
             return CITATION_VALIDATION_FALLBACK
-        return answer
+        if require_citations and not cited_ids:
+            # Allow brief safety/prompt-injection refusals or explicit N/A answers without forcing citations.
+            if len(normalized_answer) <= 450 and _REFUSAL_RE.search(normalized_answer):
+                return normalized_answer
+            logger.warning(
+                "RAG answer citations failed validation",
+                extra={
+                    "invalid_citation_ids": [],
+                    "citation_missing": True,
+                },
+            )
+            return CITATION_VALIDATION_FALLBACK
+        return normalized_answer
 
     @staticmethod
     def _lightweight_rank(

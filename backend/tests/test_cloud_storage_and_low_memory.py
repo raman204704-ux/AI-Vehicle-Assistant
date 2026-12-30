@@ -281,7 +281,7 @@ class ServiceAndDocumentExpenseOverviewTests(unittest.TestCase):
 
         ctx = build_vehicle_context(self.db, self.vehicle)
         self.assertEqual(ctx["current_odometer"], 30000)
-        self.assertIn("1st Service at 29500.0 km", ctx["user_records_summary"])
+        self.assertIn("1st Service at 29,500 km [500 km ago", ctx["user_records_summary"])
         self.assertIn("40,000 km Major Service", ctx["user_records_summary"])
         self.assertIn("Pollution / PUC", ctx["user_records_summary"])
 

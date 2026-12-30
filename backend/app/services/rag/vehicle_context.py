@@ -1,3 +1,4 @@
+from datetime import date
 from typing import Any
 
 from sqlalchemy.orm import Session
@@ -44,11 +45,26 @@ def build_vehicle_context(
     sections: list[str] = []
 
     if recent_services:
-        service_lines = [
-            f"- {rec.service_date}: {rec.service_type} at {rec.odometer_reading} km"
-            + (f" ({rec.description})" if rec.description else "")
-            for rec in recent_services
-        ]
+        today = date.today()
+        service_lines = []
+        for rec in recent_services:
+            delta_parts = []
+            if (
+                vehicle.current_odometer is not None
+                and rec.odometer_reading is not None
+                and vehicle.current_odometer >= rec.odometer_reading
+            ):
+                km_since = vehicle.current_odometer - rec.odometer_reading
+                delta_parts.append(f"{km_since:,.0f} km ago")
+            if rec.service_date:
+                days_since = (today - rec.service_date).days
+                if days_since >= 0:
+                    delta_parts.append(f"{days_since} days ago")
+            delta_text = f" [{', '.join(delta_parts)}]" if delta_parts else ""
+            service_lines.append(
+                f"- {rec.service_date}: {rec.service_type} at {rec.odometer_reading:,.0f} km{delta_text}"
+                + (f" ({rec.description})" if rec.description else "")
+            )
         sections.append("Recent service history:\n" + "\n".join(service_lines))
 
     if active_reminders:
