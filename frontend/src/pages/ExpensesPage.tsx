@@ -51,7 +51,7 @@ interface ExpenseData {
   expenses: ExpenseRecord[];
 }
 
-const chartColors = ["#2f805c", "#e7a64a", "#627fd2", "#a57ac7", "#53a6a1", "#e47e68"];
+const chartColors = ["#d9481f", "#2563eb", "#d97706", "#0f766e", "#64748b", "#b91c1c"];
 
 export function ExpensesPage() {
   const { activeVehicle } = useVehicle();
@@ -484,20 +484,20 @@ export function ExpensesPage() {
                     <BarChart data={monthlyData} barSize={24}>
                       <CartesianGrid
                         vertical={false}
-                        stroke="#e9eeeb"
+                        stroke="#dfe5ed"
                         strokeDasharray="4 5"
                       />
                       <XAxis
                         dataKey="label"
                         axisLine={false}
                         tickLine={false}
-                        tick={{ fill: "#82908a", fontSize: 11 }}
+                        tick={{ fill: "#64748b", fontSize: 11 }}
                         dy={10}
                       />
                       <YAxis
                         axisLine={false}
                         tickLine={false}
-                        tick={{ fill: "#82908a", fontSize: 11 }}
+                        tick={{ fill: "#64748b", fontSize: 11 }}
                         tickFormatter={(value: number) =>
                           value >= 1000
                             ? `${Math.round(value / 1000)}k`
@@ -510,7 +510,7 @@ export function ExpensesPage() {
                       />
                       <Bar
                         dataKey="total_amount"
-                        fill="#2f805c"
+                        fill="#d9481f"
                         radius={[6, 6, 0, 0]}
                       />
                     </BarChart>

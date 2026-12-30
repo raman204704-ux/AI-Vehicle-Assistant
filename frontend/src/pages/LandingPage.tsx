@@ -3,7 +3,6 @@ import {
   BellRing,
   Bot,
   Camera,
-  CarFront,
   CheckCircle2,
   FileText,
   Gauge,
@@ -16,6 +15,12 @@ import { useEffect } from "react";
 import { Link } from "react-router-dom";
 
 import { warmUpBackend } from "../api";
+import {
+  HighwayCruiserStrip,
+  LiveGaugeCluster,
+  ScrollReveal,
+  ShowroomReel,
+} from "../components/AutomotiveMotion";
 
 const FEATURES = [
   {
@@ -53,6 +58,30 @@ const FEATURES = [
     title: "RTO Decoder & Installable PWA",
     description:
       "Auto-decodes Indian state & RTO city from your number plate and installs cleanly on Android, iOS, or desktop.",
+  },
+];
+
+const SHOWCASE_CARDS = [
+  {
+    src: "/media/hero-motorcycle.jpg",
+    badge: "TWO-WHEELERS",
+    title: "Motorcycles & Scooters",
+    text: "Track chain maintenance, engine oil grades, brake pads, and PUC expiry — with instant Indian RTO decoding from your plate.",
+    alt: "Black street motorcycle at night with illuminated halo headlight",
+  },
+  {
+    src: "/media/hero-cockpit.jpg",
+    badge: "DIAGNOSTICS",
+    title: "Live Cockpit Intelligence",
+    text: "Streaming SSE answers grounded in official manuals and your exact odometer, fuel type, and logged service history.",
+    alt: "Modern vehicle digital instrument cluster illuminated at night",
+  },
+  {
+    src: "/media/hero-garage.jpg",
+    badge: "WORKSHOP READY",
+    title: "From Service Bay to Vault",
+    text: "Drop in garage bills to auto-sync expenses, service timelines, and next-due predictions in seconds.",
+    alt: "Car raised on a red hydraulic lift inside a sleek modern service bay",
   },
 ];
 
@@ -96,6 +125,8 @@ export function LandingPage() {
         </Link>
 
         <nav className="landing-links" aria-label="Landing navigation">
+          <a href="#cockpit">Cockpit</a>
+          <a href="#gallery">Garage</a>
           <a href="#features">Features</a>
           <a href="#how-it-works">How it works</a>
         </nav>
@@ -111,7 +142,12 @@ export function LandingPage() {
       </header>
 
       <main>
-        <section className="landing-hero">
+        <section className="landing-hero has-motion-bg">
+          <div className="landing-hero-backdrop" aria-hidden="true">
+            <img src="/media/hero-sedan.jpg" alt="" />
+          </div>
+          <div className="landing-hero-scrim" aria-hidden="true" />
+
           <div className="landing-hero-copy">
             <span className="landing-kicker">
               <Sparkles size={14} /> AI Vehicle Maintenance Assistant
@@ -143,118 +179,117 @@ export function LandingPage() {
             </div>
           </div>
 
-          <div className="landing-hero-preview" aria-hidden="true">
-            <div className="landing-preview-card">
-              <div className="landing-preview-top">
-                <div>
-                  <small>SAMPLE PREVIEW</small>
-                  <strong>2022 City Cruiser</strong>
-                  <p>Hyundai Creta SX · Diesel · 100,000 km</p>
-                </div>
-                <span className="landing-preview-badge">
-                  <CarFront size={18} />
-                </span>
-              </div>
+          <div className="landing-hero-reel-wrap">
+            <ShowroomReel />
+          </div>
+        </section>
 
-              <div className="landing-preview-pills">
-                <span className="hero-doc-pill valid">
-                  <span>RC:</span>
-                  <strong>Valid</strong>
-                </span>
-                <span className="hero-doc-pill expiring-soon">
-                  <span>Insurance:</span>
-                  <strong>Expiring Soon</strong>
-                </span>
-                <span className="hero-doc-pill valid">
-                  <span>PUC:</span>
-                  <strong>Valid</strong>
-                </span>
-              </div>
+        <HighwayCruiserStrip />
 
-              <div className="landing-preview-metrics">
-                <div>
-                  <small>TOTAL SPEND</small>
-                  <strong>48,750</strong>
-                </div>
-                <div>
-                  <small>SERVICES</small>
-                  <strong>5 logged</strong>
-                </div>
-                <div>
-                  <small>ALERTS</small>
-                  <strong>Email + WA</strong>
-                </div>
-              </div>
+        <section className="landing-section" id="cockpit">
+          <ScrollReveal>
+            <LiveGaugeCluster />
+          </ScrollReveal>
+        </section>
 
-              <div className="landing-preview-ai">
-                <Bot size={16} />
-                <span>
-                  <strong>AI Mechanic:</strong> Past 100k km — inspect timing
-                  belt &amp; coolant flush [S1].
-                </span>
-              </div>
+        <section className="landing-section" id="gallery">
+          <ScrollReveal>
+            <div className="landing-section-head">
+              <p className="eyebrow">IN MOTION</p>
+              <h2>Designed for cars, bikes &amp; real garages.</h2>
+              <p>
+                Whether you ride a city motorcycle or maintain a family SUV,
+                Motorly brings workshop precision to everyday ownership.
+              </p>
             </div>
+          </ScrollReveal>
+          <div className="photo-showcase-grid">
+            {SHOWCASE_CARDS.map((card, index) => (
+              <ScrollReveal key={card.title} delayMs={index * 90}>
+                <article className="photo-showcase-card">
+                  <div className="photo-showcase-media">
+                    <img src={card.src} alt={card.alt} loading="lazy" />
+                    <span className="photo-sheen" aria-hidden="true" />
+                    <span className="photo-badge">{card.badge}</span>
+                  </div>
+                  <div className="photo-showcase-body">
+                    <h3>{card.title}</h3>
+                    <p>{card.text}</p>
+                  </div>
+                </article>
+              </ScrollReveal>
+            ))}
           </div>
         </section>
 
         <section className="landing-section" id="features">
-          <div className="landing-section-head">
-            <p className="eyebrow">EVERYTHING YOU NEED</p>
-            <h2>Built for real-world vehicle ownership.</h2>
-            <p>
-              From scanning workshop bills to diagnosing warning lights, every
-              tool connects to your vehicle&apos;s actual odometer and history.
-            </p>
-          </div>
+          <ScrollReveal>
+            <div className="landing-section-head">
+              <p className="eyebrow">EVERYTHING YOU NEED</p>
+              <h2>Built for real-world vehicle ownership.</h2>
+              <p>
+                From scanning workshop bills to diagnosing warning lights, every
+                tool connects to your vehicle&apos;s actual odometer and history.
+              </p>
+            </div>
+          </ScrollReveal>
           <div className="landing-feature-grid">
-            {FEATURES.map(({ icon: Icon, title, description }) => (
-              <article className="landing-feature-card" key={title}>
-                <span className="landing-feature-icon">
-                  <Icon size={20} strokeWidth={1.9} />
-                </span>
-                <h3>{title}</h3>
-                <p>{description}</p>
-              </article>
+            {FEATURES.map(({ icon: Icon, title, description }, index) => (
+              <ScrollReveal key={title} delayMs={(index % 3) * 70}>
+                <article className="landing-feature-card">
+                  <span className="landing-feature-icon">
+                    <Icon size={20} strokeWidth={1.9} />
+                  </span>
+                  <h3>{title}</h3>
+                  <p>{description}</p>
+                </article>
+              </ScrollReveal>
             ))}
           </div>
         </section>
 
         <section className="landing-section landing-steps-wrap" id="how-it-works">
-          <div className="landing-section-head">
-            <p className="eyebrow">HOW IT WORKS</p>
-            <h2>Up and running in under a minute.</h2>
-          </div>
+          <ScrollReveal>
+            <div className="landing-section-head">
+              <p className="eyebrow">HOW IT WORKS</p>
+              <h2>Up and running in under a minute.</h2>
+            </div>
+          </ScrollReveal>
           <div className="landing-steps-grid">
-            {STEPS.map((item) => (
-              <article className="landing-step-card" key={item.step}>
-                <span className="landing-step-num">{item.step}</span>
-                <h3>{item.title}</h3>
-                <p>{item.description}</p>
-              </article>
+            {STEPS.map((item, index) => (
+              <ScrollReveal key={item.step} delayMs={index * 80}>
+                <article className="landing-step-card">
+                  <span className="landing-step-num">{item.step}</span>
+                  <h3>{item.title}</h3>
+                  <p>{item.description}</p>
+                </article>
+              </ScrollReveal>
             ))}
           </div>
         </section>
 
-        <section className="landing-bottom-cta">
-          <div>
-            <span className="landing-kicker dark">
-              <ShieldCheck size={14} /> Private to your garage
-            </span>
-            <h2>Ready to organize your vehicle care?</h2>
-            <p>
-              Sign in with Google or create a free account to start tracking
-              services, documents, and reminders.
-            </p>
-          </div>
-          <div className="landing-hero-actions">
-            <Link className="button primary landing-cta-lg" to="/register">
-              Get started free <ArrowRight size={17} />
-            </Link>
-            <Link className="button secondary landing-cta-lg" to="/login">
-              Sign in
-            </Link>
-          </div>
-        </section>
+        <ScrollReveal>
+          <section className="landing-bottom-cta has-garage-bg">
+            <div>
+              <span className="landing-kicker dark">
+                <ShieldCheck size={14} /> Private to your garage
+              </span>
+              <h2>Ready to organize your vehicle care?</h2>
+              <p>
+                Sign in with Google or create a free account to start tracking
+                services, documents, and reminders.
+              </p>
+            </div>
+            <div className="landing-hero-actions">
+              <Link className="button primary landing-cta-lg" to="/register">
+                Get started free <ArrowRight size={17} />
+              </Link>
+              <Link className="button secondary landing-cta-lg" to="/login">
+                Sign in
+              </Link>
+            </div>
+          </section>
+        </ScrollReveal>
       </main>
 
       <footer className="landing-footer">

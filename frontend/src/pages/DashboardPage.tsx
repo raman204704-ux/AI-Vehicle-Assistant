@@ -293,20 +293,20 @@ export function DashboardPage() {
                     <BarChart data={chartData} barSize={26}>
                       <CartesianGrid
                         vertical={false}
-                        stroke="#e9eeeb"
+                        stroke="#dfe5ed"
                         strokeDasharray="4 5"
                       />
                       <XAxis
                         dataKey="month_label"
                         axisLine={false}
                         tickLine={false}
-                        tick={{ fill: "#82908a", fontSize: 12 }}
+                        tick={{ fill: "#64748b", fontSize: 12 }}
                         dy={10}
                       />
                       <YAxis
                         axisLine={false}
                         tickLine={false}
-                        tick={{ fill: "#82908a", fontSize: 11 }}
+                        tick={{ fill: "#64748b", fontSize: 11 }}
                         tickFormatter={(value: number) =>
                           value >= 1000
                             ? `${Math.round(value / 1000)}k`
@@ -315,18 +315,18 @@ export function DashboardPage() {
                         width={38}
                       />
                       <Tooltip
-                        cursor={{ fill: "rgba(47, 128, 92, 0.08)" }}
+                        cursor={{ fill: "rgba(217, 72, 31, 0.08)" }}
                         contentStyle={{
                           borderRadius: "12px",
-                          border: "1px solid #e2ebe5",
-                          boxShadow: "0 10px 26px rgba(24, 42, 33, 0.1)",
+                          border: "1px solid #dce3ec",
+                          boxShadow: "0 10px 26px rgba(13, 19, 26, 0.12)",
                           fontSize: "13px",
                         }}
                         formatter={(value) => [formatAmount(Number(value)), "Spend"]}
                       />
                       <Bar
                         dataKey="total_amount"
-                        fill="#2f805c"
+                        fill="#d9481f"
                         radius={[6, 6, 0, 0]}
                       />
                     </BarChart>

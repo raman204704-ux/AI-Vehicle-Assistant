@@ -1,0 +1,1708 @@
+@import url("https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@500;600;700&family=Space+Grotesk:wght@500;600;700&display=swap");
+
+/* =====================================================================
+   MOTORLY AUTOMOTIVE THEME — Carbon Asphalt, Brushed Steel & Signal Red
+   Local preview layer imported after styles.css for easy iteration.
+   ===================================================================== */
+
+:root {
+  --ink: #111827;
+  --muted: #5a6677;
+  --line: #dce3ec;
+  --surface: #ffffff;
+  --surface-soft: #f4f6f9;
+
+  /* Brand & Automotive Performance Accents */
+  --asphalt: #0d131a;
+  --asphalt-elevated: #151f2b;
+  --asphalt-border: rgba(148, 163, 184, 0.16);
+  --steel: #334155;
+  --steel-soft: #e7ecf2;
+  --accent: #d9481f;
+  --accent-bright: #ef5b30;
+  --accent-deep: #ab3412;
+  --accent-pale: #fff1ec;
+  --cobalt: #2563eb;
+  --cobalt-pale: #eff4ff;
+
+  /* Re-map legacy semantic variables so all existing rules harmonize */
+  --green: #d9481f;
+  --green-deep: #ab3412;
+  --green-pale: #fff1ec;
+  --amber: #c27803;
+  --red: #c2312a;
+  --shadow-card: 0 10px 28px rgba(13, 19, 26, 0.055);
+  color: var(--ink);
+  background: #eef1f5;
+}
+
+body {
+  background:
+    radial-gradient(circle at 12% 0%, rgba(217, 72, 31, 0.045), transparent 34%),
+    radial-gradient(circle at 92% 6%, rgba(37, 99, 235, 0.045), transparent 30%),
+    #eef1f5;
+  color: var(--ink);
+}
+
+button:focus-visible,
+a:focus-visible,
+input:focus-visible,
+select:focus-visible,
+textarea:focus-visible {
+  outline: 3px solid rgba(217, 72, 31, 0.28);
+  outline-offset: 2px;
+}
+
+h1,
+h2,
+h3,
+.brand-lockup strong,
+.auth-brand > span:last-child,
+.landing-brand strong,
+.stat-value,
+.topbar-title strong {
+  font-family: "Space Grotesk", "Manrope", "DM Sans", sans-serif;
+}
+
+/* Tabular mono feel for odometer / plate / metric numbers */
+.stat-value,
+.hero-chip.strong,
+.landing-preview-metrics strong,
+.vehicle-plate,
+.landing-step-num {
+  font-variant-numeric: tabular-nums;
+}
+
+/* =====================================================================
+   CARBON COCKPIT SIDEBAR
+   ===================================================================== */
+
+.sidebar {
+  color: #d6dde6;
+  background:
+    repeating-linear-gradient(
+      135deg,
+      rgba(255, 255, 255, 0.018) 0px,
+      rgba(255, 255, 255, 0.018) 1px,
+      transparent 1px,
+      transparent 8px
+    ),
+    linear-gradient(180deg, #0d131a 0%, #111a24 55%, #0b1016 100%);
+  border-right: 1px solid rgba(148, 163, 184, 0.14);
+}
+
+.brand-lockup small,
+.landing-brand small {
+  color: #8c9bb0;
+  letter-spacing: 1.7px;
+}
+
+.brand-mark {
+  border: 1px solid rgba(239, 91, 48, 0.42);
+  color: #fff5f2;
+  background: linear-gradient(145deg, #e4572e 0%, #b53814 100%);
+  box-shadow: 0 6px 16px rgba(217, 72, 31, 0.34);
+}
+
+.sidebar-section-label {
+  color: #7c8ca1;
+}
+
+.sidebar-vehicle-card {
+  border: 1px solid rgba(148, 163, 184, 0.18);
+  background:
+    linear-gradient(135deg, rgba(255, 255, 255, 0.065), rgba(255, 255, 255, 0.025));
+}
+
+.sidebar-vehicle-card:hover {
+  border-color: rgba(239, 91, 48, 0.44);
+  background: rgba(239, 91, 48, 0.09);
+}
+
+.sidebar-vehicle-icon {
+  color: #ff9c7d;
+  background: rgba(217, 72, 31, 0.2);
+  border: 1px solid rgba(239, 91, 48, 0.28);
+}
+
+.sidebar-vehicle-copy strong {
+  color: #f8fafc;
+}
+
+.sidebar-vehicle-copy small {
+  color: #97a6b9;
+  font-family: "JetBrains Mono", ui-monospace, monospace;
+  font-size: 10px;
+}
+
+.nav-link {
+  color: #a4b1c2;
+}
+
+.nav-link:hover {
+  color: #ffffff;
+  background: rgba(255, 255, 255, 0.07);
+}
+
+.nav-link.active {
+  border-color: rgba(239, 91, 48, 0.24);
+  color: #fff8f5;
+  background: linear-gradient(90deg, rgba(217, 72, 31, 0.24), rgba(217, 72, 31, 0.08));
+  box-shadow: inset 3px 0 #ef5b30;
+}
+
+.nav-count {
+  color: #ffffff;
+  background: #d9481f;
+}
+
+.sidebar-help {
+  border-color: rgba(148, 163, 184, 0.14);
+  background: rgba(255, 255, 255, 0.04);
+}
+
+.help-mark {
+  color: #93c5fd;
+  background: rgba(37, 99, 235, 0.18);
+}
+
+.sidebar-help strong {
+  color: #e8eef5;
+}
+
+.sidebar-help span:last-child {
+  color: #8d9cb0;
+}
+
+.profile-button {
+  color: #b4c0cf;
+}
+
+.profile-text strong {
+  color: #f1f5f9;
+}
+
+.profile-text small {
+  color: #8d9cb0;
+}
+
+.avatar {
+  color: #ffffff;
+  background: linear-gradient(145deg, #334155 0%, #1e293b 100%);
+  border: 1px solid rgba(148, 163, 184, 0.35);
+}
+
+.install-app-button {
+  border-color: rgba(239, 91, 48, 0.38);
+  color: #fff3ee;
+  background: rgba(217, 72, 31, 0.2);
+}
+
+.install-app-button:hover {
+  border-color: rgba(239, 91, 48, 0.62);
+  background: rgba(217, 72, 31, 0.32);
+}
+
+/* =====================================================================
+   TOPBAR, CONTROLS & CARDS
+   ===================================================================== */
+
+.topbar {
+  border-bottom: 1px solid #d9e1eb;
+  background: rgba(255, 255, 255, 0.92);
+  box-shadow: 0 1px 0 rgba(13, 19, 26, 0.04);
+}
+
+.topbar::after {
+  position: absolute;
+  inset: auto 0 -1px 0;
+  height: 2px;
+  background: linear-gradient(90deg, #d9481f 0%, #2563eb 28%, transparent 72%);
+  opacity: 0.65;
+  content: "";
+  pointer-events: none;
+}
+
+.topbar-title .breadcrumb {
+  color: #6b788b;
+  letter-spacing: 1.65px;
+}
+
+.topbar-title strong {
+  color: #111827;
+}
+
+.vehicle-switcher {
+  border-color: #d3dbe6;
+  color: #d9481f;
+  background: #f8fafc;
+}
+
+.vehicle-switcher select {
+  color: #111827;
+}
+
+.notification-dot {
+  background: #ef5b30;
+}
+
+.page-header h1 {
+  color: #0f172a;
+}
+
+.eyebrow {
+  color: #64748b;
+  letter-spacing: 1.8px;
+}
+
+.page-description {
+  color: #5b6778;
+}
+
+.button.primary {
+  color: #ffffff;
+  background: linear-gradient(135deg, #e4572e 0%, #c83e17 100%);
+  box-shadow: 0 4px 12px rgba(217, 72, 31, 0.25);
+}
+
+.button.primary:hover:not(:disabled) {
+  background: linear-gradient(135deg, #d9481f 0%, #ad3411 100%);
+  box-shadow: 0 7px 18px rgba(217, 72, 31, 0.34);
+}
+
+.button.secondary {
+  border-color: #d3dbe6;
+  color: #273445;
+  background: #ffffff;
+}
+
+.button.secondary:hover:not(:disabled) {
+  border-color: #b7c3d3;
+  background: #f3f6fa;
+}
+
+.icon-button {
+  color: #5a6778;
+}
+
+.icon-button:hover {
+  border-color: #d9e1ec;
+  color: #d9481f;
+  background: #fff3ee;
+}
+
+.panel,
+.stat-card {
+  border-color: #dce3ec;
+  box-shadow: 0 8px 24px rgba(13, 19, 26, 0.05);
+}
+
+.panel-heading h2 {
+  color: #111827;
+}
+
+.panel-heading p {
+  color: #64748b;
+}
+
+.text-link {
+  color: #c83e17;
+}
+
+.text-link:hover {
+  color: #9e2f10;
+}
+
+.stat-card {
+  position: relative;
+  overflow: hidden;
+}
+
+.stat-card::before {
+  position: absolute;
+  inset: 0 auto auto 0;
+  width: 100%;
+  height: 3px;
+  background: #e2e8f0;
+  content: "";
+}
+
+.stat-card:hover::before {
+  background: linear-gradient(90deg, #d9481f, #2563eb);
+}
+
+.stat-card-link:hover {
+  border-color: #c5d0de;
+  box-shadow: 0 14px 30px rgba(13, 19, 26, 0.09);
+}
+
+.stat-icon.green {
+  color: #c83e17;
+  background: #fff1ec;
+}
+
+.stat-icon.blue {
+  color: #1d4ed8;
+  background: #eff4ff;
+}
+
+.stat-icon.orange {
+  color: #b45309;
+  background: #fef3c7;
+}
+
+.stat-icon.purple {
+  color: #334155;
+  background: #eef2f6;
+}
+
+.stat-value {
+  color: #0f172a;
+}
+
+.stat-label {
+  color: #5d6a7c;
+}
+
+.stat-detail {
+  color: #7c899b;
+}
+
+.mini-reminder-icon,
+.forecast-icon {
+  color: #d9481f;
+  background: #fff1ec;
+}
+
+.quick-action-chip {
+  border-color: #d5dde8;
+  color: #1e293b;
+  background: #ffffff;
+  box-shadow: 0 2px 8px rgba(13, 19, 26, 0.04);
+}
+
+.quick-action-chip svg {
+  color: #d9481f;
+}
+
+.quick-action-chip:hover {
+  border-color: #e9a38c;
+  color: #ab3412;
+  background: #fff6f2;
+}
+
+/* =====================================================================
+   DARK COCKPIT VEHICLE HERO BANNER
+   ===================================================================== */
+
+.welcome-banner,
+.welcome-banner.hero-v2 {
+  border: 1px solid #243140;
+  color: #f8fafc;
+  background:
+    radial-gradient(ellipse at 86% 42%, rgba(217, 72, 31, 0.28), transparent 44%),
+    radial-gradient(ellipse at 68% 92%, rgba(37, 99, 235, 0.16), transparent 46%),
+    repeating-linear-gradient(
+      90deg,
+      rgba(148, 163, 184, 0.05) 0px,
+      rgba(148, 163, 184, 0.05) 1px,
+      transparent 1px,
+      transparent 44px
+    ),
+    linear-gradient(118deg, #0d131a 0%, #16202d 62%, #111923 100%);
+  box-shadow: 0 18px 40px rgba(13, 19, 26, 0.2);
+}
+
+.welcome-banner::before {
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: 5px;
+  background: linear-gradient(180deg, #ef5b30 0%, #d9481f 65%, #2563eb 100%);
+  content: "";
+}
+
+.welcome-copy .eyebrow {
+  color: #ff9c7d;
+}
+
+.welcome-banner h1 {
+  color: #ffffff;
+  letter-spacing: -1.1px;
+}
+
+.welcome-copy > p:last-child,
+.hero-specs > span:first-child {
+  color: #cbd5e1;
+}
+
+.hero-chip {
+  border: 1px solid rgba(148, 163, 184, 0.28);
+  color: #e2e8f0;
+  background: rgba(255, 255, 255, 0.08);
+  font-family: "JetBrains Mono", ui-monospace, monospace;
+  font-size: 11px;
+  letter-spacing: 0.2px;
+}
+
+.hero-chip.strong {
+  color: #fff6f2;
+  border-color: rgba(239, 91, 48, 0.55);
+  background: rgba(217, 72, 31, 0.28);
+}
+
+.hero-doc-pill {
+  border-color: rgba(148, 163, 184, 0.25);
+  color: #dce5f0;
+  background: rgba(15, 23, 42, 0.55);
+  backdrop-filter: blur(8px);
+}
+
+.hero-doc-pill:hover {
+  box-shadow: 0 6px 16px rgba(0, 0, 0, 0.28);
+}
+
+.hero-doc-pill.valid,
+.hero-doc-pill.active {
+  border-color: rgba(74, 222, 128, 0.35);
+  background: rgba(21, 128, 61, 0.22);
+}
+
+.hero-doc-pill.valid strong,
+.hero-doc-pill.active strong {
+  color: #86efac;
+}
+
+.hero-doc-pill.expiring-soon {
+  border-color: rgba(251, 191, 36, 0.42);
+  background: rgba(180, 83, 9, 0.24);
+}
+
+.hero-doc-pill.expiring-soon strong {
+  color: #fcd34d;
+}
+
+.hero-doc-pill.expired,
+.hero-doc-pill.missing {
+  border-color: rgba(248, 113, 113, 0.42);
+  background: rgba(185, 28, 28, 0.26);
+}
+
+.hero-doc-pill.expired strong,
+.hero-doc-pill.missing strong {
+  color: #fca5a5;
+}
+
+.welcome-art {
+  color: #f8fafc;
+  opacity: 0.9;
+}
+
+.art-ring {
+  border: 1.5px dashed rgba(239, 91, 48, 0.42);
+}
+
+.ring-two {
+  border: 1.5px solid rgba(148, 163, 184, 0.32);
+}
+
+.art-spark {
+  background: #ef5b30;
+  box-shadow: 0 0 10px rgba(239, 91, 48, 0.7);
+}
+
+.banner-link {
+  color: #ffb199;
+}
+
+.banner-link:hover {
+  color: #ffffff;
+}
+
+/* =====================================================================
+   STATUS TELLTALES, BADGES, AI CONTEXT & RTO PLATE
+   ===================================================================== */
+
+.status-badge.active,
+.status-badge.manual,
+.status-badge.not-due,
+.status-badge.processed,
+.status-badge.configured,
+.status-badge.admin {
+  color: #166534;
+  background: #dcfce7;
+}
+
+.status-badge.upcoming,
+.status-badge.due-soon,
+.status-badge.processing {
+  color: #92400e;
+  background: #fef3c7;
+}
+
+.status-badge.overdue,
+.status-badge.failed,
+.status-badge.cancelled {
+  color: #991b1b;
+  background: #fee2e2;
+}
+
+.status-badge.unknown,
+.status-badge.uploaded,
+.status-badge.invoice {
+  color: #1e40af;
+  background: #dbeafe;
+}
+
+.rto-decoder-badge.valid {
+  border-color: #cbd5e1;
+  color: #0f172a;
+  background: #eef2f6;
+  font-family: "JetBrains Mono", ui-monospace, monospace;
+  font-size: 11px;
+}
+
+.ai-context-card {
+  border-color: #243140;
+  color: #f1f5f9;
+  background: linear-gradient(125deg, #0f172a 0%, #172334 100%);
+}
+
+.ai-context-icon {
+  color: #ff9c7d;
+  background: rgba(217, 72, 31, 0.22);
+}
+
+.ai-context-card small {
+  color: #94a3b8;
+}
+
+.ai-context-card strong {
+  color: #ffffff;
+}
+
+.chat-suggestions button:hover {
+  border-color: #e9a38c;
+  color: #ab3412;
+  background: #fff5f1;
+}
+
+.assistant-avatar {
+  color: #ffffff;
+  background: linear-gradient(145deg, #d9481f 0%, #1e293b 100%);
+}
+
+.chat-message.user .message-bubble {
+  color: #ffffff;
+  background: linear-gradient(135deg, #16202d 0%, #243447 100%);
+}
+
+.chat-photo-preview {
+  border-color: #f2cabd;
+  background: #fff4ef;
+}
+
+.chat-photo-preview img {
+  border-color: #e7b5a5;
+}
+
+.chat-photo-meta strong {
+  color: #ab3412;
+}
+
+.chat-photo-meta small {
+  color: #7c4435;
+}
+
+.chat-compose textarea:focus-visible,
+input:focus,
+select:focus,
+textarea:focus {
+  border-color: #d9481f;
+  box-shadow: 0 0 0 3px rgba(217, 72, 31, 0.14);
+}
+
+/* =====================================================================
+   AUTH SHOWCASE — Carbon Showroom Panel
+   ===================================================================== */
+
+.auth-story {
+  color: #eef2f6;
+  background:
+    radial-gradient(circle at 82% 70%, rgba(217, 72, 31, 0.26), transparent 36%),
+    radial-gradient(circle at 18% 20%, rgba(37, 99, 235, 0.18), transparent 34%),
+    repeating-linear-gradient(
+      135deg,
+      rgba(255, 255, 255, 0.018) 0px,
+      rgba(255, 255, 255, 0.018) 1px,
+      transparent 1px,
+      transparent 10px
+    ),
+    linear-gradient(155deg, #0b1016 0%, #16202c 55%, #0d131a 100%);
+}
+
+.auth-story.auth-story-v2 {
+  background:
+    radial-gradient(circle at 85% 18%, rgba(217, 72, 31, 0.24), transparent 38%),
+    radial-gradient(circle at 12% 85%, rgba(37, 99, 235, 0.2), transparent 42%),
+    repeating-linear-gradient(
+      135deg,
+      rgba(255, 255, 255, 0.018) 0px,
+      rgba(255, 255, 255, 0.018) 1px,
+      transparent 1px,
+      transparent 10px
+    ),
+    linear-gradient(155deg, #0b1016 0%, #16202c 55%, #0d131a 100%);
+}
+
+.auth-story-copy-v2 > p {
+  color: #aebdce;
+}
+
+.auth-preview-card {
+  border: 1px solid rgba(148, 163, 184, 0.2);
+  background: rgba(13, 19, 26, 0.72);
+  box-shadow: 0 20px 44px rgba(0, 0, 0, 0.36);
+}
+
+.auth-preview-head {
+  border-bottom-color: rgba(148, 163, 184, 0.16);
+}
+
+.auth-preview-head small {
+  color: #ff9c7d;
+}
+
+.auth-preview-head strong {
+  color: #f8fafc;
+  font-family: "Space Grotesk", "Manrope", sans-serif;
+}
+
+.auth-preview-pill {
+  color: #86efac;
+  background: rgba(21, 128, 61, 0.24);
+  border: 1px solid rgba(74, 222, 128, 0.32);
+}
+
+.auth-preview-rows > div {
+  color: #dce5f0;
+}
+
+.auth-preview-rows > div svg {
+  color: #ef5b30;
+}
+
+.auth-preview-rows > div b {
+  color: #93c5fd;
+}
+
+.auth-story-footer-v2 {
+  color: #8fa0b5;
+}
+
+.loading-state {
+  color: #5b6778;
+}
+
+.spinner {
+  border-color: #d6dee8;
+  border-top-color: #d9481f;
+}
+
+.stream-cursor {
+  background: #d9481f;
+}
+
+.stream-status-bubble {
+  color: #475569;
+}
+
+.cache-badge {
+  background: #eff4ff;
+  color: #1d4ed8;
+  border: 1px solid #bfdbfe;
+}
+
+.answer-body code,
+.message-bubble code {
+  background: #edf1f7;
+  color: #0f172a;
+}
+
+.auth-story::after {
+  border: 2px dashed rgba(239, 91, 48, 0.28);
+}
+
+.story-kicker {
+  color: #ff9c7d;
+}
+
+.auth-story-copy h1 {
+  color: #ffffff;
+}
+
+.auth-story-copy > p {
+  color: #a9b6c7;
+}
+
+.story-point-icon {
+  border-color: rgba(239, 91, 48, 0.3);
+  color: #ff9c7d;
+  background: rgba(217, 72, 31, 0.14);
+}
+
+.auth-switch a,
+.auth-back-link:hover,
+.auth-forgot-link {
+  color: #c83e17;
+}
+
+.auth-switch a:hover,
+.auth-forgot-link:hover {
+  color: #9e2f10;
+}
+
+.auth-recovery-success {
+  border-color: #bbf7d0;
+  color: #166534;
+  background: #f0fdf4;
+}
+
+/* =====================================================================
+   PUBLIC LANDING PAGE — Midnight Garage Showroom Hero
+   ===================================================================== */
+
+.landing-page {
+  background: #eef1f5;
+  color: var(--ink);
+}
+
+.landing-nav {
+  max-width: none;
+  padding: 16px max(24px, calc((100% - 1180px) / 2 + 24px));
+  border-bottom: 1px solid rgba(148, 163, 184, 0.14);
+  background: rgba(11, 16, 22, 0.92);
+  backdrop-filter: blur(12px);
+}
+
+.landing-brand strong {
+  color: #ffffff;
+}
+
+.landing-brand small {
+  color: #94a3b8;
+}
+
+.landing-links {
+  color: #cbd5e1;
+}
+
+.landing-links a:hover {
+  color: #ff9c7d;
+}
+
+.landing-nav .button.secondary {
+  border-color: rgba(148, 163, 184, 0.34);
+  color: #f1f5f9;
+  background: rgba(255, 255, 255, 0.06);
+}
+
+.landing-nav .button.secondary:hover:not(:disabled) {
+  border-color: rgba(255, 255, 255, 0.5);
+  background: rgba(255, 255, 255, 0.12);
+}
+
+.landing-hero {
+  position: relative;
+  max-width: none;
+  margin: 0;
+  padding: 58px max(24px, calc((100% - 1180px) / 2 + 24px)) 74px;
+  color: #f8fafc;
+  background:
+    radial-gradient(ellipse at 78% 40%, rgba(217, 72, 31, 0.25), transparent 40%),
+    radial-gradient(ellipse at 16% 85%, rgba(37, 99, 235, 0.18), transparent 36%),
+    repeating-linear-gradient(
+      90deg,
+      rgba(148, 163, 184, 0.045) 0px,
+      rgba(148, 163, 184, 0.045) 1px,
+      transparent 1px,
+      transparent 56px
+    ),
+    linear-gradient(150deg, #0b1016 0%, #131d29 58%, #0d131a 100%);
+  border-bottom: 3px solid #d9481f;
+}
+
+.landing-kicker {
+  border-color: rgba(239, 91, 48, 0.36);
+  color: #ffb199;
+  background: rgba(217, 72, 31, 0.18);
+}
+
+.landing-kicker.dark {
+  border-color: rgba(239, 91, 48, 0.42);
+  color: #ffb199;
+  background: rgba(217, 72, 31, 0.2);
+}
+
+.landing-hero-copy h1 {
+  color: #ffffff;
+  letter-spacing: -1.4px;
+}
+
+.landing-hero-copy > p {
+  color: #b4c2d3;
+}
+
+.landing-hero .button.secondary {
+  border-color: rgba(148, 163, 184, 0.35);
+  color: #f1f5f9;
+  background: rgba(255, 255, 255, 0.06);
+}
+
+.landing-hero .button.secondary:hover:not(:disabled) {
+  background: rgba(255, 255, 255, 0.14);
+}
+
+.landing-trust-row {
+  color: #cbd5e1;
+}
+
+.landing-trust-row svg {
+  color: #ef5b30;
+}
+
+.landing-preview-card {
+  border: 1px solid rgba(148, 163, 184, 0.22);
+  color: #f8fafc;
+  background:
+    linear-gradient(160deg, rgba(22, 32, 45, 0.96), rgba(11, 16, 22, 0.98));
+  box-shadow: 0 28px 60px rgba(0, 0, 0, 0.42);
+}
+
+.landing-preview-top small {
+  color: #ff9c7d;
+}
+
+.landing-preview-top strong {
+  color: #ffffff;
+}
+
+.landing-preview-top p {
+  color: #9fb0c4;
+}
+
+.landing-preview-badge {
+  color: #fff5f2;
+  background: linear-gradient(145deg, #e4572e 0%, #b53814 100%);
+  box-shadow: 0 6px 18px rgba(217, 72, 31, 0.35);
+}
+
+.landing-preview-metrics {
+  border-color: rgba(148, 163, 184, 0.18);
+  background: rgba(255, 255, 255, 0.045);
+}
+
+.landing-preview-metrics small {
+  color: #94a3b8;
+}
+
+.landing-preview-metrics strong {
+  color: #ffffff;
+  font-family: "JetBrains Mono", ui-monospace, monospace;
+}
+
+.landing-preview-ai {
+  border: 1px solid rgba(37, 99, 235, 0.32);
+  color: #e2e8f0;
+  background: rgba(37, 99, 235, 0.12);
+}
+
+.landing-preview-ai svg {
+  color: #60a5fa;
+}
+
+.landing-section .landing-section-head .eyebrow {
+  color: #d9481f;
+}
+
+.landing-section-head p,
+.landing-feature-card p,
+.landing-step-card p {
+  color: #556376;
+}
+
+.landing-feature-card,
+.landing-step-card {
+  border-color: #dce3ec;
+  box-shadow: 0 10px 26px rgba(13, 19, 26, 0.045);
+  transition: transform 160ms ease, border-color 160ms ease, box-shadow 160ms ease;
+}
+
+.landing-feature-card:hover,
+.landing-step-card:hover {
+  transform: translateY(-2px);
+  border-color: #efc0b1;
+  box-shadow: 0 16px 34px rgba(13, 19, 26, 0.09);
+}
+
+.landing-feature-icon {
+  color: #d9481f;
+  background: #fff1ec;
+}
+
+.landing-step-num {
+  color: #d9481f;
+}
+
+.landing-bottom-cta {
+  border: 1px solid #243140;
+  background:
+    radial-gradient(ellipse at 90% 50%, rgba(217, 72, 31, 0.28), transparent 45%),
+    linear-gradient(135deg, #0d131a 0%, #16202d 100%);
+  box-shadow: 0 22px 48px rgba(13, 19, 26, 0.2);
+}
+
+.landing-bottom-cta p {
+  color: #b4c2d3;
+}
+
+.landing-footer {
+  border-top-color: #d7dfe9;
+  color: #64748b;
+}
+
+@media (max-width: 680px) {
+  .landing-hero {
+    padding: 38px 16px 52px;
+  }
+}
+
+/* =====================================================================
+   VEHICLE PHOTOGRAPHY, SHOWROOM REEL, HIGHWAY & LIVE GAUGE ANIMATIONS
+   ===================================================================== */
+
+@keyframes ken-burns-slow {
+  0% {
+    transform: scale(1) translate3d(0, 0, 0);
+  }
+  50% {
+    transform: scale(1.07) translate3d(-1.4%, -1%, 0);
+  }
+  100% {
+    transform: scale(1) translate3d(0, 0, 0);
+  }
+}
+
+@keyframes highway-scroll {
+  from {
+    stroke-dashoffset: 0;
+  }
+  to {
+    stroke-dashoffset: -160;
+  }
+}
+
+@keyframes wheel-spin {
+  from {
+    transform: rotate(0deg);
+  }
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@keyframes drive-car {
+  0% {
+    transform: translate(-340px, 0);
+  }
+  100% {
+    transform: translate(1520px, 0);
+  }
+}
+
+@keyframes drive-bike {
+  0% {
+    transform: translate(-240px, 0);
+  }
+  100% {
+    transform: translate(1560px, 0);
+  }
+}
+
+@keyframes skyline-drift {
+  from {
+    transform: translateX(0);
+  }
+  to {
+    transform: translateX(-720px);
+  }
+}
+
+@keyframes pulse-live {
+  0%,
+  100% {
+    opacity: 1;
+    box-shadow: 0 0 0 0 rgba(239, 91, 48, 0.7);
+  }
+  50% {
+    opacity: 0.6;
+    box-shadow: 0 0 0 6px rgba(239, 91, 48, 0);
+  }
+}
+
+@keyframes scanline-pass {
+  0% {
+    transform: translateX(-120%);
+  }
+  100% {
+    transform: translateX(220%);
+  }
+}
+
+@keyframes spin-slow {
+  from {
+    transform: rotate(0deg);
+  }
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@keyframes suspension-bob {
+  0%,
+  100% {
+    transform: translateY(0);
+  }
+  50% {
+    transform: translateY(-1.5px);
+  }
+}
+
+/* Dashboard Hero photo backdrop + rotating tachometer ring */
+.welcome-banner.hero-v2 {
+  background:
+    linear-gradient(112deg, rgba(13, 19, 26, 0.94) 0%, rgba(19, 29, 41, 0.82) 55%, rgba(13, 19, 26, 0.76) 100%),
+    url("/media/hero-cockpit.jpg") center / cover no-repeat;
+}
+
+.art-ring.ring-one {
+  animation: spin-slow 24s linear infinite;
+}
+
+.art-ring.ring-two {
+  animation: spin-slow 16s linear infinite reverse;
+}
+
+/* Login Showcase animated studio photo backdrop */
+.auth-story.auth-story-v2::before {
+  position: absolute;
+  inset: 0;
+  background:
+    linear-gradient(158deg, rgba(11, 16, 22, 0.86) 0%, rgba(15, 23, 34, 0.78) 55%, rgba(11, 16, 22, 0.9) 100%),
+    url("/media/hero-sedan.jpg") center / cover no-repeat;
+  animation: ken-burns-slow 22s ease-in-out infinite;
+  content: "";
+  pointer-events: none;
+  z-index: 0;
+}
+
+.auth-story.auth-story-v2 > * {
+  position: relative;
+  z-index: 1;
+}
+
+/* Landing Hero Ken Burns backdrop */
+.landing-hero.has-motion-bg {
+  overflow: hidden;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.05fr);
+  gap: 32px;
+  padding-top: 52px;
+  padding-bottom: 62px;
+  border-bottom: 0;
+}
+
+.landing-hero-backdrop {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  z-index: 0;
+}
+
+.landing-hero-backdrop img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: center 45%;
+  opacity: 0.42;
+  animation: ken-burns-slow 20s ease-in-out infinite;
+}
+
+.landing-hero-scrim {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  background:
+    radial-gradient(ellipse at 76% 42%, rgba(217, 72, 31, 0.22), transparent 44%),
+    linear-gradient(96deg, rgba(11, 16, 22, 0.95) 0%, rgba(11, 16, 22, 0.82) 52%, rgba(11, 16, 22, 0.65) 100%);
+}
+
+.landing-hero-copy,
+.landing-hero-reel-wrap {
+  position: relative;
+  z-index: 1;
+}
+
+/* Interactive Showroom Reel (video-style Ken Burns player) */
+.showroom-reel {
+  display: grid;
+  gap: 10px;
+}
+
+.showroom-stage {
+  position: relative;
+  aspect-ratio: 16 / 10;
+  overflow: hidden;
+  border: 1px solid rgba(148, 163, 184, 0.24);
+  border-radius: 20px;
+  background: #090d12;
+  box-shadow: 0 28px 60px rgba(0, 0, 0, 0.5);
+}
+
+.showroom-slide {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  transition: opacity 800ms ease;
+  pointer-events: none;
+}
+
+.showroom-slide.is-active {
+  opacity: 1;
+}
+
+.showroom-slide img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  transform: scale(1.02);
+}
+
+.showroom-slide.is-active img {
+  animation: ken-burns-slow 12s ease-in-out infinite;
+}
+
+.showroom-vignette {
+  position: absolute;
+  inset: 0;
+  background:
+    linear-gradient(180deg, rgba(9, 13, 18, 0.52) 0%, rgba(9, 13, 18, 0.06) 36%, rgba(9, 13, 18, 0.92) 100%);
+  pointer-events: none;
+}
+
+.showroom-scanline {
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: 36%;
+  background: linear-gradient(
+    90deg,
+    transparent,
+    rgba(255, 255, 255, 0.07),
+    transparent
+  );
+  transform: skewX(-18deg);
+  animation: scanline-pass 5.5s ease-in-out infinite;
+  pointer-events: none;
+}
+
+.showroom-top-hud {
+  position: absolute;
+  inset: 14px 14px auto 14px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.showroom-live-pill,
+.showroom-metric-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 5px 10px;
+  border: 1px solid rgba(148, 163, 184, 0.25);
+  border-radius: 999px;
+  color: #f1f5f9;
+  background: rgba(11, 16, 22, 0.68);
+  backdrop-filter: blur(8px);
+  font-family: "JetBrains Mono", ui-monospace, monospace;
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: 0.9px;
+}
+
+.live-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: #ef5b30;
+}
+
+.live-dot.is-pulsing {
+  animation: pulse-live 1.8s infinite;
+}
+
+.showroom-bottom-hud {
+  position: absolute;
+  inset: auto 16px 18px 16px;
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 14px;
+}
+
+.showroom-caption small {
+  display: block;
+  color: #ff9c7d;
+  font-family: "JetBrains Mono", ui-monospace, monospace;
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 1.4px;
+}
+
+.showroom-caption h3 {
+  margin: 4px 0 3px;
+  color: #ffffff;
+  font-size: 19px;
+  font-weight: 700;
+  line-height: 1.2;
+}
+
+.showroom-caption p {
+  margin: 0;
+  max-width: 380px;
+  color: #cbd5e1;
+  font-size: 12.5px;
+  line-height: 1.45;
+}
+
+.showroom-play-btn {
+  display: grid;
+  width: 40px;
+  height: 40px;
+  flex: 0 0 40px;
+  place-items: center;
+  border: 1px solid rgba(255, 255, 255, 0.28);
+  border-radius: 50%;
+  color: #ffffff;
+  background: rgba(217, 72, 31, 0.88);
+  cursor: pointer;
+  transition: transform 150ms ease, background 150ms ease;
+}
+
+.showroom-play-btn:hover {
+  transform: scale(1.06);
+  background: #ef5b30;
+}
+
+.showroom-progress-track {
+  position: absolute;
+  inset: auto 0 0 0;
+  height: 3px;
+  background: rgba(255, 255, 255, 0.14);
+}
+
+.showroom-progress-fill {
+  height: 100%;
+  background: linear-gradient(90deg, #ef5b30, #2563eb);
+  transition: width 90ms linear;
+}
+
+.showroom-tabs {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.showroom-tab {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  padding: 9px 10px;
+  border: 1px solid rgba(148, 163, 184, 0.18);
+  border-radius: 12px;
+  color: #9fb0c4;
+  background: rgba(15, 23, 34, 0.72);
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.7px;
+  cursor: pointer;
+  transition: border-color 150ms ease, background 150ms ease, color 150ms ease;
+}
+
+.showroom-tab:hover {
+  color: #f8fafc;
+  border-color: rgba(239, 91, 48, 0.45);
+}
+
+.showroom-tab.is-active {
+  color: #ffffff;
+  border-color: rgba(239, 91, 48, 0.75);
+  background: rgba(217, 72, 31, 0.18);
+}
+
+.showroom-tab-idx {
+  color: #ef5b30;
+  font-family: "JetBrains Mono", ui-monospace, monospace;
+  font-size: 10px;
+}
+
+/* Highway Cruiser SVG Animation Strip */
+.highway-strip {
+  position: relative;
+  height: 150px;
+  overflow: hidden;
+  background: linear-gradient(180deg, #0b1016 0%, #101925 66%, #0d131a 100%);
+  border-top: 1px solid rgba(148, 163, 184, 0.12);
+  border-bottom: 3px solid #d9481f;
+}
+
+.highway-sky-glow {
+  position: absolute;
+  inset: 0;
+  background:
+    radial-gradient(ellipse at 30% 60%, rgba(217, 72, 31, 0.12), transparent 45%),
+    radial-gradient(ellipse at 72% 40%, rgba(37, 99, 235, 0.12), transparent 42%);
+  pointer-events: none;
+}
+
+.highway-svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.highway-skyline {
+  animation: skyline-drift 34s linear infinite;
+}
+
+.highway-dashes {
+  animation: highway-scroll 1.3s linear infinite;
+}
+
+.cruising-car {
+  animation: drive-car 11s linear infinite, suspension-bob 0.9s ease-in-out infinite;
+}
+
+.cruising-bike {
+  animation: drive-bike 7.8s linear infinite;
+  animation-delay: -3.2s;
+}
+
+.spinning-wheel {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: wheel-spin 0.48s linear infinite;
+}
+
+/* Interactive Live Digital Cockpit Gauge Cluster */
+.gauge-cluster {
+  padding: 28px;
+  border: 1px solid #243140;
+  border-radius: 22px;
+  color: #f8fafc;
+  background:
+    radial-gradient(circle at 20% 25%, rgba(217, 72, 31, 0.18), transparent 40%),
+    radial-gradient(circle at 82% 75%, rgba(37, 99, 235, 0.18), transparent 42%),
+    linear-gradient(155deg, #0b1016 0%, #15202e 60%, #0d131a 100%);
+  box-shadow: 0 22px 54px rgba(13, 19, 26, 0.22);
+  transition: box-shadow 300ms ease, border-color 300ms ease;
+}
+
+.gauge-cluster.is-redline {
+  border-color: rgba(239, 91, 48, 0.72);
+  box-shadow: 0 22px 60px rgba(217, 72, 31, 0.3);
+}
+
+.gauge-cluster-top {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  margin-bottom: 24px;
+}
+
+.gauge-cluster-top small {
+  color: #ff9c7d;
+  font-family: "JetBrains Mono", ui-monospace, monospace;
+  font-size: 10.5px;
+  font-weight: 700;
+  letter-spacing: 1.5px;
+}
+
+.gauge-cluster-top h3 {
+  margin: 4px 0 6px;
+  color: #ffffff;
+  font-size: clamp(22px, 2.8vw, 28px);
+}
+
+.gauge-cluster-top p {
+  margin: 0;
+  max-width: 520px;
+  color: #b4c2d3;
+  font-size: 13.5px;
+}
+
+.rev-button.is-revving {
+  animation: pulse-live 0.8s infinite;
+}
+
+.gauge-dials {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(200px, 0.72fr) minmax(0, 1fr);
+  align-items: center;
+  gap: 20px;
+}
+
+.dial-card {
+  position: relative;
+  display: grid;
+  justify-items: center;
+  padding: 12px 16px 18px;
+  border: 1px solid rgba(148, 163, 184, 0.16);
+  border-radius: 18px;
+  background: rgba(9, 13, 18, 0.56);
+}
+
+.dial-svg {
+  width: min(210px, 100%);
+  height: auto;
+}
+
+.dial-needle {
+  transform-box: view-box;
+  transform-origin: 100px 104px;
+  transition: transform 240ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.dial-readout {
+  margin-top: -18px;
+  text-align: center;
+}
+
+.dial-readout strong {
+  display: block;
+  color: #ffffff;
+  font-family: "JetBrains Mono", ui-monospace, monospace;
+  font-size: 28px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.dial-readout span {
+  color: #94a3b8;
+  font-family: "JetBrains Mono", ui-monospace, monospace;
+  font-size: 10.5px;
+  font-weight: 600;
+  letter-spacing: 1px;
+}
+
+.telltale-console {
+  display: grid;
+  gap: 10px;
+}
+
+.telltale-item {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  padding: 10px 13px;
+  border-radius: 12px;
+  font-family: "JetBrains Mono", ui-monospace, monospace;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.8px;
+}
+
+.telltale-item.ok {
+  border: 1px solid rgba(74, 222, 128, 0.3);
+  color: #86efac;
+  background: rgba(21, 128, 61, 0.18);
+}
+
+.telltale-item.info {
+  border: 1px solid rgba(96, 165, 250, 0.34);
+  color: #93c5fd;
+  background: rgba(37, 99, 235, 0.18);
+}
+
+.telltale-item.warn {
+  border: 1px solid rgba(239, 91, 48, 0.65);
+  color: #ffb199;
+  background: rgba(217, 72, 31, 0.28);
+}
+
+.odo-strip {
+  padding: 12px 14px;
+  border: 1px solid rgba(148, 163, 184, 0.22);
+  border-radius: 12px;
+  background: #080c11;
+  text-align: center;
+}
+
+.odo-strip small {
+  display: block;
+  color: #7c8ca1;
+  font-size: 9.5px;
+  font-weight: 700;
+  letter-spacing: 1.6px;
+}
+
+.odo-strip strong {
+  display: block;
+  margin-top: 3px;
+  color: #f8fafc;
+  font-family: "JetBrains Mono", ui-monospace, monospace;
+  font-size: 18px;
+  letter-spacing: 1.2px;
+}
+
+/* Photo Showcase Cards */
+.photo-showcase-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 20px;
+}
+
+.photo-showcase-card {
+  height: 100%;
+  overflow: hidden;
+  border: 1px solid #dce3ec;
+  border-radius: 18px;
+  background: #ffffff;
+  box-shadow: 0 12px 28px rgba(13, 19, 26, 0.06);
+  transition: transform 220ms ease, box-shadow 220ms ease, border-color 220ms ease;
+}
+
+.photo-showcase-card:hover {
+  transform: translateY(-4px);
+  border-color: #efc0b1;
+  box-shadow: 0 22px 42px rgba(13, 19, 26, 0.12);
+}
+
+.photo-showcase-media {
+  position: relative;
+  aspect-ratio: 16 / 10;
+  overflow: hidden;
+  background: #0d131a;
+}
+
+.photo-showcase-media img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  transition: transform 520ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.photo-showcase-card:hover .photo-showcase-media img {
+  transform: scale(1.07);
+}
+
+.photo-sheen {
+  position: absolute;
+  inset: 0 auto 0 -60%;
+  width: 45%;
+  background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.22), transparent);
+  transform: skewX(-20deg);
+  transition: left 620ms ease;
+  pointer-events: none;
+}
+
+.photo-showcase-card:hover .photo-sheen {
+  left: 130%;
+}
+
+.photo-badge {
+  position: absolute;
+  top: 12px;
+  left: 12px;
+  padding: 4px 10px;
+  border: 1px solid rgba(255, 255, 255, 0.22);
+  border-radius: 999px;
+  color: #ffffff;
+  background: rgba(13, 19, 26, 0.78);
+  backdrop-filter: blur(8px);
+  font-family: "JetBrains Mono", ui-monospace, monospace;
+  font-size: 9.5px;
+  font-weight: 700;
+  letter-spacing: 1.1px;
+}
+
+.photo-showcase-body {
+  padding: 18px 20px 20px;
+}
+
+.photo-showcase-body h3 {
+  margin: 0 0 6px;
+  font-size: 17px;
+  color: #0f172a;
+}
+
+.photo-showcase-body p {
+  margin: 0;
+  color: #556376;
+  font-size: 13.5px;
+  line-height: 1.55;
+}
+
+/* Bottom CTA photo background */
+.landing-bottom-cta.has-garage-bg {
+  background:
+    linear-gradient(108deg, rgba(13, 19, 26, 0.92) 0%, rgba(13, 19, 26, 0.78) 55%, rgba(217, 72, 31, 0.28) 100%),
+    url("/media/hero-garage.jpg") center / cover no-repeat;
+}
+
+/* Scroll Reveal */
+.scroll-reveal {
+  opacity: 0;
+  transform: translateY(18px);
+  transition: opacity 560ms ease, transform 560ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.scroll-reveal.is-visible {
+  opacity: 1;
+  transform: translateY(0);
+}
+
+@media (max-width: 960px) {
+  .landing-hero.has-motion-bg,
+  .photo-showcase-grid,
+  .gauge-dials {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .showroom-tabs {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .landing-hero-backdrop img,
+  .showroom-slide.is-active img,
+  .showroom-scanline,
+  .auth-story.auth-story-v2::before,
+  .art-ring,
+  .highway-skyline,
+  .highway-dashes,
+  .cruising-car,
+  .cruising-bike,
+  .spinning-wheel,
+  .live-dot.is-pulsing {
+    animation: none !important;
+  }
+
+  .scroll-reveal {
+    opacity: 1;
+    transform: none;
+  }
+}
