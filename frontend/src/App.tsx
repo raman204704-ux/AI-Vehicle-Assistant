@@ -1,7 +1,8 @@
 import { lazy, Suspense } from "react";
 import { BrowserRouter, Navigate, Outlet, Route, Routes } from "react-router-dom";
 
-import { AuthProvider, useAuth } from "./auth/AuthContext";
+import { AuthProvider } from "./auth/AuthContext";
+import { useAuth } from "./auth/authContextDef";
 import { AppShell } from "./components/AppShell";
 import { LoadingState } from "./components/Shared";
 import { ToastProvider } from "./components/Toast";

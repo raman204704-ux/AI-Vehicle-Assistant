@@ -23,21 +23,21 @@ import {
   type ReminderInput,
   type User,
 } from "../api";
-import { useAuth } from "../auth/AuthContext";
-import { useVehicle } from "../components/AppShell";
+import { useAuth } from "../auth/authContextDef";
+import { useVehicle } from "../components/vehicleContext";
 import {
   CardListSkeleton,
   ConfirmModal,
   EmptyState,
   ErrorBanner,
-  formatDate,
   Modal,
   PageHeader,
   Panel,
   SearchFilterBar,
   StatusBadge,
 } from "../components/Shared";
-import { useToast } from "../components/Toast";
+import { useToast } from "../components/toastContext";
+import { formatDate } from "../utils/format";
 
 interface ReminderFormState {
   title: string;
@@ -93,7 +93,8 @@ export function RemindersPage() {
   const activeVehicleId = activeVehicle?.id;
   const [reminders, setReminders] = useState<Reminder[]>([]);
   const [notifications, setNotifications] = useState<AppNotification[]>([]);
-  const [phoneNumber, setPhoneNumber] = useState(user?.phone_number ?? "");
+  const [phoneDraft, setPhoneDraft] = useState<string | null>(null);
+  const phoneNumber = phoneDraft ?? user?.phone_number ?? "";
   const [savingPhone, setSavingPhone] = useState(false);
   const [togglingEmailAlerts, setTogglingEmailAlerts] = useState(false);
   const [testingAlert, setTestingAlert] = useState(false);
@@ -143,12 +144,35 @@ export function RemindersPage() {
   }, [activeVehicleId]);
 
   useEffect(() => {
-    void loadData();
-  }, [loadData]);
-
-  useEffect(() => {
-    setPhoneNumber(user?.phone_number ?? "");
-  }, [user?.phone_number]);
+    let cancelled = false;
+    const notificationPromise = api<AppNotification[]>(
+      "/reminders/notifications?limit=100",
+    );
+    const reminderPromise = activeVehicleId
+      ? api<Reminder[]>(`/reminders/vehicles/${activeVehicleId}`)
+      : Promise.resolve([]);
+    void Promise.all([reminderPromise, notificationPromise])
+      .then(([nextReminders, nextNotifications]) => {
+        if (cancelled) return;
+        setReminders(nextReminders);
+        setNotifications(nextNotifications);
+        setError("");
+        notifyNotificationsChanged();
+      })
+      .catch((reason: unknown) => {
+        if (!cancelled) {
+          setError(
+            reason instanceof Error ? reason.message : "Could not load reminders",
+          );
+        }
+      })
+      .finally(() => {
+        if (!cancelled) setLoading(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [activeVehicleId]);
 
   async function enableBrowserNotifications() {
     if (!("Notification" in window)) {
@@ -182,7 +206,7 @@ export function RemindersPage() {
         body: JSON.stringify({ phone_number: phoneNumber.trim() || null }),
       });
       updateUser(updated);
-      setPhoneNumber(updated.phone_number ?? "");
+      setPhoneDraft(null);
       setAlertStatus(
         updated.phone_number
           ? `WhatsApp number saved (${updated.phone_number}).`
@@ -485,7 +509,7 @@ export function RemindersPage() {
               type="tel"
               maxLength={30}
               value={phoneNumber}
-              onChange={(event) => setPhoneNumber(event.target.value)}
+              onChange={(event) => setPhoneDraft(event.target.value)}
               placeholder="e.g. +919876543210"
             />
           </label>

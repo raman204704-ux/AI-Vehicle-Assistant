@@ -24,13 +24,12 @@ import {
   type MaintenanceRuleInput,
   type MaintenanceRuleRecord,
 } from "../api";
-import { useAuth } from "../auth/AuthContext";
+import { useAuth } from "../auth/authContextDef";
 import {
   ConfirmModal,
   DashboardSkeleton,
   EmptyState,
   ErrorBanner,
-  formatDate,
   Modal,
   PageHeader,
   Panel,
@@ -38,7 +37,8 @@ import {
   StatCard,
   StatusBadge,
 } from "../components/Shared";
-import { useToast } from "../components/Toast";
+import { useToast } from "../components/toastContext";
+import { formatDate, parseUtcDate } from "../utils/format";
 
 type AdminTab = "overview" | "users" | "rules" | "documents";
 
@@ -92,13 +92,6 @@ function toRulePayload(form: RuleFormState): MaintenanceRuleInput {
     verified_at: form.verified_at,
     is_active: form.is_active,
   };
-}
-
-function parseUtcDate(iso?: string | null): number {
-  if (!iso) return Number.NaN;
-  const trimmed = iso.trim();
-  const hasTimezone = /(?:[zZ]|[+-]\d{2}:\d{2})$/.test(trimmed);
-  return new Date(hasTimezone ? trimmed : `${trimmed}Z`).getTime();
 }
 
 function isOnlineRecently(iso?: string | null): boolean {
@@ -182,8 +175,39 @@ export function AdminPage() {
   }, []);
 
   useEffect(() => {
-    void loadAdminData(false);
-  }, [loadAdminData]);
+    let cancelled = false;
+    void Promise.all([
+      api<AdminStats>("/admin/stats"),
+      api<AdminUserSummary[]>("/admin/users"),
+      api<MaintenanceRuleRecord[]>("/admin/maintenance-rules"),
+      api<AdminDocumentIssue[]>("/admin/documents/issues"),
+      api<AdminActivityItem[]>("/admin/activity?limit=25"),
+    ])
+      .then(([nextStats, nextUsers, nextRules, nextIssues, nextActivity]) => {
+        if (cancelled) return;
+        setStats(nextStats);
+        setUsers(nextUsers);
+        setRules(nextRules);
+        setDocIssues(nextIssues);
+        setActivity(nextActivity);
+      })
+      .catch((reason: unknown) => {
+        if (!cancelled) {
+          setError(
+            reason instanceof Error ? reason.message : "Could not load admin data",
+          );
+        }
+      })
+      .finally(() => {
+        if (!cancelled) {
+          setLoading(false);
+          setRefreshing(false);
+        }
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   useEffect(() => {
     if (!autoRefresh) return;

@@ -1,7 +1,5 @@
 import {
-  createContext,
   useCallback,
-  useContext,
   useEffect,
   useMemo,
   useState,
@@ -9,19 +7,7 @@ import {
 } from "react";
 
 import { api, clearToken, type User } from "../api";
-
-interface AuthContextValue {
-  user: User | null;
-  loading: boolean;
-  signIn: (email: string, password: string) => Promise<void>;
-  signUp: (email: string, password: string) => Promise<void>;
-  signInWithGoogle: (credential: string) => Promise<void>;
-  signOut: () => Promise<void>;
-  deleteAccount: (confirmEmail: string, password?: string) => Promise<void>;
-  updateUser: (nextUser: User) => void;
-}
-
-const AuthContext = createContext<AuthContextValue | null>(null);
+import { AuthContext } from "./authContextDef";
 
 function clearOfflineApiCache(): void {
   if ("serviceWorker" in navigator && navigator.serviceWorker.controller) {
@@ -45,28 +31,30 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [user, setUser] = useState<User | null>(null);
   const [loading, setLoading] = useState(true);
 
-  const loadProfile = useCallback(async () => {
-    clearToken(); // Remove any legacy localStorage JWT once cookie auth takes over.
-    try {
-      setUser(await api<User>("/auth/me"));
-    } catch {
-      setUser(null);
-    } finally {
-      setLoading(false);
-    }
-  }, []);
-
   useEffect(() => {
-    void loadProfile();
+    let cancelled = false;
+    clearToken(); // Remove any legacy localStorage JWT once cookie auth takes over.
+    void api<User>("/auth/me")
+      .then((profile) => {
+        if (!cancelled) setUser(profile);
+      })
+      .catch(() => {
+        if (!cancelled) setUser(null);
+      })
+      .finally(() => {
+        if (!cancelled) setLoading(false);
+      });
     const handleUnauthorized = () => {
       clearOfflineApiCache();
       setUser(null);
       setLoading(false);
     };
     window.addEventListener("motorly:unauthorized", handleUnauthorized);
-    return () =>
+    return () => {
+      cancelled = true;
       window.removeEventListener("motorly:unauthorized", handleUnauthorized);
-  }, [loadProfile]);
+    };
+  }, []);
 
   const signIn = useCallback(async (email: string, password: string) => {
     const token = await api<{ access_token: string; user?: User | null }>(
@@ -150,10 +138,4 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     [user, loading, signIn, signUp, signInWithGoogle, signOut, deleteAccount, updateUser],
   );
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
-}
-
-export function useAuth(): AuthContextValue {
-  const context = useContext(AuthContext);
-  if (!context) throw new Error("useAuth must be used inside AuthProvider");
-  return context;
 }

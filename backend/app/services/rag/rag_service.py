@@ -1,100 +1,43 @@
-import ipaddress
 import json
 import logging
 import re
+import time
 from collections.abc import Iterator
 from datetime import datetime, timezone
 from typing import Any
 from urllib.parse import urlsplit
 
 from app.core.config import settings
+from app.core.telemetry import record_rag_request
 from app.services.rag.answer_generator import AnswerGenerator
 from app.services.rag.chunking import TextChunker
+from app.services.rag.citation_validator import (
+    CITATION_VALIDATION_FALLBACK,
+    normalize_citation_text,
+    validate_answer_citations,
+)
 from app.services.rag.content_extractor import ContentExtractor
 from app.services.rag.embeddings import EmbeddingService
 from app.services.rag.errors import RAGProviderError
 from app.services.rag.reranker import Reranker
 from app.services.rag.retrieval import RetrievalService
+from app.services.rag.source_filtering import (
+    build_search_queries,
+    build_search_query,
+    host_matches_domain,
+    is_excluded_non_auto_host,
+    is_mismatched_era_document,
+    is_public_source_url,
+    official_manufacturer_domains,
+    source_quality,
+    vehicle_match_score,
+)
 from app.services.rag.vector_store import VectorStore
 from app.services.rag.web_search import WebSearchService
 
 logger = logging.getLogger(__name__)
 
-_MANUFACTURER_DOMAINS = {
-    "tata": ("tatamotors.com",),
-    "tatamotors": ("tatamotors.com",),
-    "royalenfield": ("royalenfield.com",),
-    "mahindra": ("mahindra.com",),
-    "maruti": ("marutisuzuki.com",),
-    "marutisuzuki": ("marutisuzuki.com",),
-    "hyundai": ("hyundai.com",),
-    "toyota": ("toyotabharat.com", "toyota.com"),
-    "honda": ("hondacarindia.com", "honda.com"),
-    "kia": ("kia.com",),
-}
-_REPUTABLE_AUTOMOTIVE_DOMAINS = {
-    "ackodrive.com",
-    "autocarindia.com",
-    "carandbike.com",
-    "cardekho.com",
-    "carwale.com",
-    "spinny.com",
-    "zigwheels.com",
-}
-_AUTOMOTIVE_HOST_TERMS = {
-    "auto",
-    "automotive",
-    "bike",
-    "car",
-    "cars",
-    "motor",
-    "motors",
-    "vehicle",
-    "vehicles",
-}
-_GOVERNMENT_DOMAINS = {
-    "gov",
-    "gov.au",
-    "gov.in",
-    "gov.uk",
-    "nic.in",
-}
-_DOCUMENTATION_TERMS = {
-    "manual",
-    "maintenance",
-    "schedule",
-    "service",
-    "interval",
-    "owner",
-}
-_EXCLUDED_NON_AUTO_SUBDOMAINS = (
-    "powerequipment.",
-    "powersports.",
-    "marine.",
-    "generators.",
-    "lawnmowers.",
-    "snowblowers.",
-    "outboard.",
-    "atv.",
-    "stage.",
-    "staging.",
-)
-_ZERO_WIDTH_RE = re.compile(r"[\u200b\u200c\u200d\u2060\ufeff]")
-_REFUSAL_RE = re.compile(
-    r"(?:i['’]?m sorry.*can['’]?t comply|cannot comply|can['’]?t share|cannot share|cannot reveal|don['’]?t have access to.*api key|(?:does not|doesn['’]?t) have a |does not apply)",
-    re.IGNORECASE,
-)
-_YEAR_PATTERN = re.compile(r"\b(19[6-9]\d|20[0-3]\d)\b")
-_HONDA_OM_CODE_PATTERN = re.compile(
-    r"/pubs/om/[a-z]{2}(\d{2})(\d{2})",
-    re.IGNORECASE,
-)
-_HYBRID_OR_EV_TERMS = ("ehev", "e-hev", "e:hev", "hybrid", "electric", "phev")
-CITATION_VALIDATION_FALLBACK = (
-    "I couldn't verify the generated citations against the retrieved sources, "
-    "so I can't provide a grounded maintenance answer. Please consult the "
-    "manufacturer's official documentation or an authorized service centre."
-)
+__all__ = ["CITATION_VALIDATION_FALLBACK", "RAGService"]
 
 
 class RAGService:
@@ -111,208 +54,83 @@ class RAGService:
         self.reranker = Reranker()
         self.answer_generator = AnswerGenerator()
 
-    @staticmethod
-    def _is_public_source_url(url: str) -> bool:
-        try:
-            parsed = urlsplit(url)
-            host = parsed.hostname
-            if (
-                parsed.scheme not in {"http", "https"}
-                or not host
-                or parsed.username is not None
-                or parsed.password is not None
-                or host.casefold() == "localhost"
-                or host.casefold().endswith(
-                    (
-                        ".localhost",
-                        ".local",
-                        ".internal",
-                        ".test",
-                        ".example",
-                        ".invalid",
-                        ".onion",
-                    )
-                )
-            ):
-                return False
-            try:
-                address = ipaddress.ip_address(host)
-            except ValueError:
-                return "." in host
-            return address.is_global
-        except ValueError:
-            return False
+    _is_public_source_url = staticmethod(is_public_source_url)
+    _is_excluded_non_auto_host = staticmethod(is_excluded_non_auto_host)
+    _is_mismatched_era_document = staticmethod(is_mismatched_era_document)
+    _normalize_citation_text = staticmethod(normalize_citation_text)
+    _vehicle_match_score = staticmethod(vehicle_match_score)
+    _source_quality = staticmethod(source_quality)
+    _host_matches_domain = staticmethod(host_matches_domain)
+    _official_manufacturer_domains = staticmethod(official_manufacturer_domains)
+    _build_search_queries = staticmethod(build_search_queries)
+    _build_search_query = staticmethod(build_search_query)
+    _validate_answer_citations = staticmethod(validate_answer_citations)
 
     @staticmethod
-    def _is_excluded_non_auto_host(host: str) -> bool:
-        normalized = host.casefold().rstrip(".")
-        return any(
-            normalized.startswith(prefix) or f".{prefix}" in normalized
-            for prefix in _EXCLUDED_NON_AUTO_SUBDOMAINS
-        )
-
-    @staticmethod
-    def _is_mismatched_era_document(
-        title: str,
-        url: str,
-        vehicle: dict[str, Any] | None,
-    ) -> bool:
-        if not vehicle:
-            return False
-        target_year = vehicle.get("year")
-        if not isinstance(target_year, int):
-            return False
-        header_text = f"{title} {url}".casefold()
-        if str(target_year) in header_text:
-            return False
-        header_years = [int(y) for y in _YEAR_PATTERN.findall(header_text)]
-        if header_years and all(abs(y - target_year) >= 6 for y in header_years):
-            return True
-        om_match = _HONDA_OM_CODE_PATTERN.search(url)
-        if om_match:
-            yy = int(om_match.group(1))
-            inferred_year = 1900 + yy if yy >= 70 else 2000 + yy
-            if abs(inferred_year - target_year) >= 6:
-                return True
-        return False
-
-    @staticmethod
-    def _normalize_citation_text(text: str) -> str:
-        cleaned = _ZERO_WIDTH_RE.sub("", text)
-        return cleaned.replace("【", "[").replace("】", "]")
-
-    @staticmethod
-    def _vehicle_match_score(
-        title: str,
-        url: str,
-        content: str,
-        vehicle: dict[str, Any] | None,
-    ) -> float:
-        if not vehicle:
-            return 0.0
-        header_text = f"{title} {url}".casefold()
-        sample_text = f"{header_text} {content[:2000]}".casefold()
-        score = 0.0
-        model_slug = (vehicle.get("model") or "").strip().casefold()
-        if model_slug and model_slug in header_text:
-            score += 3.0
-        elif model_slug and model_slug in sample_text:
-            score += 1.5
-
-        market = (vehicle.get("market") or "").strip().casefold()
-        if market and market in sample_text:
-            score += 0.75
-
-        fuel_type = (vehicle.get("fuel_type") or "").strip().casefold()
-        if fuel_type in {"petrol", "gasoline", "diesel"}:
-            if any(term in header_text for term in _HYBRID_OR_EV_TERMS):
-                score -= 1.5
-
-        target_year = vehicle.get("year")
-        if isinstance(target_year, int):
-            target_str = str(target_year)
-            if target_str in header_text:
-                score += 2.5
-            elif target_str in sample_text:
-                score += 1.0
-            else:
-                header_years = [int(y) for y in _YEAR_PATTERN.findall(header_text)]
-                if header_years and all(abs(y - target_year) >= 4 for y in header_years):
-                    score -= 3.0
-                om_match = _HONDA_OM_CODE_PATTERN.search(url)
-                if om_match:
-                    yy = int(om_match.group(1))
-                    inferred_year = 1900 + yy if yy >= 70 else 2000 + yy
-                    if abs(inferred_year - target_year) >= 4:
-                        score -= 3.0
-        return score
-
-    @staticmethod
-    def _source_quality(
-        host: str,
-        manufacturer: str,
-        title: str = "",
-        url: str = "",
-    ) -> tuple[int, str]:
-        normalized_host = host.casefold().rstrip(".")
-        if RAGService._is_excluded_non_auto_host(normalized_host):
-            return 0, "unrelated_product_line"
-        documentation_text = f"{title} {url}".casefold()
-        domains = RAGService._official_manufacturer_domains(manufacturer)
-        if RAGService._host_matches_domain(normalized_host, domains):
-            if any(term in documentation_text for term in _DOCUMENTATION_TERMS):
-                return 5, "manufacturer_documentation"
-            return 4, "manufacturer"
-        if RAGService._host_matches_domain(
-            normalized_host,
-            _GOVERNMENT_DOMAINS,
-        ):
-            return 4, "government"
-        if RAGService._host_matches_domain(
-            normalized_host,
-            _REPUTABLE_AUTOMOTIVE_DOMAINS,
-        ):
-            return 3, "reputable_automotive_publication"
-        if any(term in normalized_host.split(".") for term in _AUTOMOTIVE_HOST_TERMS):
-            return 2, "general_automotive_website"
-        return 1, "unverified_web"
-
-    @staticmethod
-    def _host_matches_domain(host: str, domains: tuple[str, ...] | set[str]) -> bool:
-        return any(host == domain or host.endswith(f".{domain}") for domain in domains)
-
-    @staticmethod
-    def _official_manufacturer_domains(manufacturer: str) -> tuple[str, ...]:
-        manufacturer_slug = "".join(
-            re.findall(r"[a-z0-9]+", manufacturer.casefold())
-        )
-        return next(
-            (
-                domains
-                for alias, domains in _MANUFACTURER_DOMAINS.items()
-                if manufacturer_slug == alias or manufacturer_slug.startswith(alias)
-            ),
-            (),
-        )
-
-    @staticmethod
-    def _build_search_queries(
-        question: str,
-        vehicle: dict[str, Any],
-    ) -> list[str]:
-        broad_query = RAGService._build_search_query(question, vehicle)
-        manufacturer = vehicle["manufacturer"]
-        domains = RAGService._official_manufacturer_domains(manufacturer)
-        official_terms = (
-            "owner manual maintenance schedule service intervals"
-        )
-        targeted_queries = [
-            f"site:{domain} {broad_query} {official_terms}"
-            for domain in domains
-        ]
-        if not targeted_queries:
-            targeted_queries.append(
-                f"{broad_query} official {manufacturer} {official_terms}"
+    def _format_vehicle_description(vehicle: dict[str, Any]) -> str:
+        description = ", ".join(
+            part
+            for part in (
+                vehicle["manufacturer"],
+                vehicle["model"],
+                str(vehicle["year"]),
+                vehicle["fuel_type"],
+                (
+                    f"Current odometer: {vehicle['current_odometer']} km"
+                    if vehicle.get("current_odometer") is not None
+                    else ""
+                ),
+                vehicle.get("engine") or "",
+                vehicle.get("market") or "",
             )
-        return list(dict.fromkeys([*targeted_queries, broad_query]))
+            if part
+        )
+        if vehicle.get("user_records_summary"):
+            return f"{description}\n\n{vehicle['user_records_summary']}"
+        return description
 
     @staticmethod
-    def _build_search_query(
-        question: str,
+    def _build_retrieval_query(
+        retrieval_question: str,
         vehicle: dict[str, Any],
     ) -> str:
-        details = [
-            vehicle["manufacturer"],
-            vehicle["model"],
-            str(vehicle["year"]),
-            vehicle["fuel_type"],
-        ]
-        if vehicle.get("engine"):
-            details.append(vehicle["engine"])
-        if vehicle.get("market"):
-            details.append(vehicle["market"])
-        details.extend([question, "maintenance schedule manufacturer documentation"])
-        return " ".join(details)
+        return " ".join(
+            part
+            for part in (
+                retrieval_question,
+                vehicle["manufacturer"],
+                vehicle["model"],
+                str(vehicle["year"]),
+                vehicle["fuel_type"],
+                vehicle.get("engine") or "",
+                vehicle.get("market") or "",
+            )
+            if part
+        )
+
+    def _score_extracted_result(
+        self,
+        extracted: dict[str, Any],
+        manufacturer: str,
+        vehicle: dict[str, Any] | None,
+    ) -> dict[str, Any] | None:
+        priority, source_type = source_quality(
+            extracted["host"],
+            manufacturer,
+            extracted["title"],
+            extracted["url"],
+        )
+        if priority == 0:
+            return None
+        extracted["source_priority"] = priority
+        extracted["source_type"] = source_type
+        extracted["vehicle_match_score"] = vehicle_match_score(
+            extracted["title"],
+            extracted["url"],
+            extracted["content"],
+            vehicle,
+        )
+        return extracted
 
     def _extract_documents(
         self,
@@ -323,10 +141,10 @@ class RAGService:
         unique_results: dict[str, dict[str, Any]] = {}
         for result in search_results:
             url = result.get("url")
-            if not isinstance(url, str) or not self._is_public_source_url(url):
+            if not isinstance(url, str) or not is_public_source_url(url):
                 continue
             host = urlsplit(url).hostname or ""
-            if self._is_excluded_non_auto_host(host):
+            if is_excluded_non_auto_host(host):
                 continue
             unique_results.setdefault(url, result)
 
@@ -337,23 +155,9 @@ class RAGService:
             if extracted is None:
                 needs_extraction[url] = result
                 continue
-            priority, source_type = self._source_quality(
-                extracted["host"],
-                manufacturer,
-                extracted["title"],
-                extracted["url"],
-            )
-            if priority == 0:
-                continue
-            extracted["source_priority"] = priority
-            extracted["source_type"] = source_type
-            extracted["vehicle_match_score"] = self._vehicle_match_score(
-                extracted["title"],
-                extracted["url"],
-                extracted["content"],
-                vehicle,
-            )
-            extracted_documents.append(extracted)
+            scored = self._score_extracted_result(extracted, manufacturer, vehicle)
+            if scored is not None:
+                extracted_documents.append(scored)
 
         if needs_extraction:
             try:
@@ -376,34 +180,14 @@ class RAGService:
                 extracted = self.extractor.extract(merged)
                 if extracted is None:
                     continue
-                priority, source_type = self._source_quality(
-                    extracted["host"],
-                    manufacturer,
-                    extracted["title"],
-                    extracted["url"],
-                )
-                if priority == 0:
-                    continue
-                extracted["source_priority"] = priority
-                extracted["source_type"] = source_type
-                extracted["vehicle_match_score"] = self._vehicle_match_score(
-                    extracted["title"],
-                    extracted["url"],
-                    extracted["content"],
-                    vehicle,
-                )
-                extracted_documents.append(extracted)
+                scored = self._score_extracted_result(extracted, manufacturer, vehicle)
+                if scored is not None:
+                    extracted_documents.append(scored)
 
-        # Drop mismatched-era manuals (e.g., 2002-2003 Acura/Civic PDFs for a 2022 City)
-        # whenever at least one era-compatible document is available.
         era_matched = [
             doc
             for doc in extracted_documents
-            if not self._is_mismatched_era_document(
-                doc["title"],
-                doc["url"],
-                vehicle,
-            )
+            if not is_mismatched_era_document(doc["title"], doc["url"], vehicle)
         ]
         if era_matched:
             extracted_documents = era_matched
@@ -439,6 +223,26 @@ class RAGService:
             )
         return indexed_count
 
+    def _rerank_with_vehicle_score(
+        self,
+        reranked: list[dict[str, Any]],
+        vehicle: dict[str, Any],
+    ) -> list[dict[str, Any]]:
+        return sorted(
+            reranked,
+            key=lambda item: (
+                item.get("combined_score", 0.0)
+                + 0.08
+                * vehicle_match_score(
+                    str(item.get("metadata", {}).get("source_title", "")),
+                    str(item.get("metadata", {}).get("source_url", "")),
+                    str(item.get("content", "")),
+                    vehicle,
+                )
+            ),
+            reverse=True,
+        )
+
     def _build_answer_context(
         self,
         documents: list[dict[str, Any]],
@@ -470,10 +274,7 @@ class RAGService:
                 },
                 ensure_ascii=False,
             )
-            if (
-                context_length + len(excerpt)
-                > settings.rag_max_context_characters
-            ):
+            if context_length + len(excerpt) > settings.rag_max_context_characters:
                 if not context_parts:
                     excerpt = excerpt[: settings.rag_max_context_characters]
                 else:
@@ -496,47 +297,6 @@ class RAGService:
         return "\n\n".join(context_parts), sources
 
     @staticmethod
-    def _validate_answer_citations(
-        answer: str,
-        sources: list[dict[str, str]],
-        require_citations: bool = True,
-    ) -> str:
-        normalized_answer = RAGService._normalize_citation_text(answer)
-        if not sources:
-            return normalized_answer
-
-        valid_ids = {source["source_id"] for source in sources}
-        cited_ids: set[str] = set()
-        for group in re.findall(r"\[\s*(S[^\]]+?)\s*\]", normalized_answer):
-            for token in re.split(r"[,;]\s*", group):
-                cleaned = token.strip()
-                if cleaned:
-                    cited_ids.add(cleaned)
-        invalid_ids = cited_ids - valid_ids
-        if invalid_ids:
-            logger.warning(
-                "RAG answer citations failed validation",
-                extra={
-                    "invalid_citation_ids": sorted(invalid_ids),
-                    "citation_missing": False,
-                },
-            )
-            return CITATION_VALIDATION_FALLBACK
-        if require_citations and not cited_ids:
-            # Allow brief safety/prompt-injection refusals or explicit N/A answers without forcing citations.
-            if len(normalized_answer) <= 450 and _REFUSAL_RE.search(normalized_answer):
-                return normalized_answer
-            logger.warning(
-                "RAG answer citations failed validation",
-                extra={
-                    "invalid_citation_ids": [],
-                    "citation_missing": True,
-                },
-            )
-            return CITATION_VALIDATION_FALLBACK
-        return normalized_answer
-
-    @staticmethod
     def _lightweight_rank(
         query: str,
         documents: list[dict[str, Any]],
@@ -553,19 +313,15 @@ class RAGService:
         candidates: list[dict[str, Any]] = []
 
         for document in documents:
-            chunks = chunker.split_text(document["content"])
-            for chunk in chunks:
+            for chunk in chunker.split_text(document["content"]):
                 chunk_tokens = re.findall(r"[a-z0-9]+", chunk.casefold())
                 if query_tokens and chunk_tokens:
-                    overlap = sum(
-                        1 for token in query_tokens if token in chunk_tokens
-                    )
+                    overlap = sum(1 for token in query_tokens if token in chunk_tokens)
                     relevance = overlap / len(query_tokens)
                 else:
                     relevance = 0.0
                 priority = document.get("source_priority", 1)
                 reliability = (min(max(float(priority), 1.0), 5.0) - 1.0) / 4.0
-                combined_score = 0.8 * relevance + 0.2 * reliability
                 candidates.append(
                     {
                         "content": chunk,
@@ -576,7 +332,7 @@ class RAGService:
                             "source_priority": priority,
                             "retrieved_at": retrieved_at,
                         },
-                        "combined_score": combined_score,
+                        "combined_score": 0.8 * relevance + 0.2 * reliability,
                     }
                 )
 
@@ -590,108 +346,77 @@ class RAGService:
         assistant_instructions: str | None = None,
         search_query: str | None = None,
     ) -> dict[str, Any]:
-        retrieval_question = search_query or question
-        search_queries = self._build_search_queries(retrieval_question, vehicle)
-        search_results = self.web_search.search_many(search_queries)
-        documents = self._extract_documents(
-            search_results,
-            vehicle["manufacturer"],
-            vehicle=vehicle,
-        )
-
-        retrieval_query = " ".join(
-            part
-            for part in (
-                retrieval_question,
+        started_at = time.perf_counter()
+        try:
+            retrieval_question = search_query or question
+            search_queries = build_search_queries(retrieval_question, vehicle)
+            search_results = self.web_search.search_many(search_queries)
+            documents = self._extract_documents(
+                search_results,
                 vehicle["manufacturer"],
-                vehicle["model"],
-                str(vehicle["year"]),
-                vehicle["fuel_type"],
-                vehicle.get("engine") or "",
-                vehicle.get("market") or "",
-            )
-            if part
-        )
-
-        if settings.low_memory_mode:
-            indexed_count = 0
-            reranked, retrieved_count = self._lightweight_rank(
-                retrieval_query,
-                documents,
-                self.chunker,
-                top_k=settings.rag_result_limit,
-            )
-        else:
-            indexed_count = self._index_documents(documents, vehicle)
-            retrieved = self.retrieval.retrieve(
-                query=retrieval_query,
                 vehicle=vehicle,
-                limit=settings.rag_retrieval_limit,
             )
-            retrieved_count = len(retrieved)
-            reranked = self.reranker.rerank(
-                retrieval_query,
-                retrieved,
-                top_k=settings.rag_result_limit,
-            )
-        reranked = sorted(
-            reranked,
-            key=lambda item: (
-                item.get("combined_score", 0.0)
-                + 0.08
-                * self._vehicle_match_score(
-                    str(item.get("metadata", {}).get("source_title", "")),
-                    str(item.get("metadata", {}).get("source_url", "")),
-                    str(item.get("content", "")),
-                    vehicle,
-                )
-            ),
-            reverse=True,
-        )
-        context, sources = self._build_answer_context(reranked)
-        vehicle_description = ", ".join(
-            part
-            for part in (
-                vehicle["manufacturer"],
-                vehicle["model"],
-                str(vehicle["year"]),
-                vehicle["fuel_type"],
-                (
-                    f"Current odometer: {vehicle['current_odometer']} km"
-                    if vehicle.get("current_odometer") is not None
-                    else ""
-                ),
-                vehicle.get("engine") or "",
-                vehicle.get("market") or "",
-            )
-            if part
-        )
-        if vehicle.get("user_records_summary"):
-            vehicle_description = (
-                f"{vehicle_description}\n\n{vehicle['user_records_summary']}"
-            )
-        if assistant_instructions:
-            answer = self.answer_generator.generate_answer(
-                question=question,
-                context=context,
-                vehicle_context=vehicle_description,
-                assistant_instructions=assistant_instructions,
-            )
-        else:
-            answer = self.answer_generator.generate_answer(
-                question=question,
-                context=context,
-                vehicle_context=vehicle_description,
-            )
-        require_citations = not bool(
-            assistant_instructions or vehicle.get("user_records_summary")
-        )
-        answer = self._validate_answer_citations(
-            answer,
-            sources,
-            require_citations=require_citations,
-        )
+            retrieval_query = self._build_retrieval_query(retrieval_question, vehicle)
 
+            if settings.low_memory_mode:
+                indexed_count = 0
+                reranked, retrieved_count = self._lightweight_rank(
+                    retrieval_query,
+                    documents,
+                    self.chunker,
+                    top_k=settings.rag_result_limit,
+                )
+            else:
+                indexed_count = self._index_documents(documents, vehicle)
+                retrieved = self.retrieval.retrieve(
+                    query=retrieval_query,
+                    vehicle=vehicle,
+                    limit=settings.rag_retrieval_limit,
+                )
+                retrieved_count = len(retrieved)
+                reranked = self.reranker.rerank(
+                    retrieval_query,
+                    retrieved,
+                    top_k=settings.rag_result_limit,
+                )
+
+            reranked = self._rerank_with_vehicle_score(reranked, vehicle)
+            context, sources = self._build_answer_context(reranked)
+            vehicle_description = self._format_vehicle_description(vehicle)
+            if assistant_instructions:
+                answer = self.answer_generator.generate_answer(
+                    question=question,
+                    context=context,
+                    vehicle_context=vehicle_description,
+                    assistant_instructions=assistant_instructions,
+                )
+            else:
+                answer = self.answer_generator.generate_answer(
+                    question=question,
+                    context=context,
+                    vehicle_context=vehicle_description,
+                )
+            require_citations = not bool(
+                assistant_instructions or vehicle.get("user_records_summary")
+            )
+            answer = validate_answer_citations(
+                answer,
+                sources,
+                require_citations=require_citations,
+            )
+        except Exception:
+            record_rag_request(
+                duration_ms=(time.perf_counter() - started_at) * 1000,
+                cached=False,
+                error=True,
+            )
+            raise
+
+        record_rag_request(
+            duration_ms=(time.perf_counter() - started_at) * 1000,
+            cached=False,
+            fallback=(answer == CITATION_VALIDATION_FALLBACK),
+        )
         return {
             "question": question,
             "answer": answer,
@@ -708,139 +433,106 @@ class RAGService:
         assistant_instructions: str | None = None,
         search_query: str | None = None,
     ) -> Iterator[dict[str, Any]]:
-        retrieval_question = search_query or question
-        yield {
-            "event": "status",
-            "data": {
-                "stage": "searching",
-                "message": "Searching official manuals and trusted sources...",
-            },
-        }
-        search_queries = self._build_search_queries(retrieval_question, vehicle)
-        search_results = self.web_search.search_many(search_queries)
-        documents = self._extract_documents(
-            search_results,
-            vehicle["manufacturer"],
-            vehicle=vehicle,
-        )
-
-        retrieval_query = " ".join(
-            part
-            for part in (
-                retrieval_question,
-                vehicle["manufacturer"],
-                vehicle["model"],
-                str(vehicle["year"]),
-                vehicle["fuel_type"],
-                vehicle.get("engine") or "",
-                vehicle.get("market") or "",
-            )
-            if part
-        )
-
-        if settings.low_memory_mode:
-            indexed_count = 0
-            reranked, retrieved_count = self._lightweight_rank(
-                retrieval_query,
-                documents,
-                self.chunker,
-                top_k=settings.rag_result_limit,
-            )
-        else:
+        started_at = time.perf_counter()
+        try:
+            retrieval_question = search_query or question
             yield {
                 "event": "status",
                 "data": {
-                    "stage": "indexing",
-                    "message": "Indexing and ranking matching vehicle passages...",
+                    "stage": "searching",
+                    "message": "Searching official manuals and trusted sources...",
                 },
             }
-            indexed_count = self._index_documents(documents, vehicle)
-            retrieved = self.retrieval.retrieve(
-                query=retrieval_query,
-                vehicle=vehicle,
-                limit=settings.rag_retrieval_limit,
-            )
-            retrieved_count = len(retrieved)
-            reranked = self.reranker.rerank(
-                retrieval_query,
-                retrieved,
-                top_k=settings.rag_result_limit,
-            )
-
-        reranked = sorted(
-            reranked,
-            key=lambda item: (
-                item.get("combined_score", 0.0)
-                + 0.08
-                * self._vehicle_match_score(
-                    str(item.get("metadata", {}).get("source_title", "")),
-                    str(item.get("metadata", {}).get("source_url", "")),
-                    str(item.get("content", "")),
-                    vehicle,
-                )
-            ),
-            reverse=True,
-        )
-        context, sources = self._build_answer_context(reranked)
-        yield {
-            "event": "sources",
-            "data": {
-                "sources": sources,
-                "documents_retrieved": retrieved_count,
-                "documents_indexed": indexed_count,
-                "cached": False,
-            },
-        }
-        yield {
-            "event": "status",
-            "data": {
-                "stage": "generating",
-                "message": "Writing a cited answer...",
-            },
-        }
-
-        vehicle_description = ", ".join(
-            part
-            for part in (
+            search_queries = build_search_queries(retrieval_question, vehicle)
+            search_results = self.web_search.search_many(search_queries)
+            documents = self._extract_documents(
+                search_results,
                 vehicle["manufacturer"],
-                vehicle["model"],
-                str(vehicle["year"]),
-                vehicle["fuel_type"],
-                (
-                    f"Current odometer: {vehicle['current_odometer']} km"
-                    if vehicle.get("current_odometer") is not None
-                    else ""
-                ),
-                vehicle.get("engine") or "",
-                vehicle.get("market") or "",
+                vehicle=vehicle,
             )
-            if part
-        )
-        if vehicle.get("user_records_summary"):
-            vehicle_description = (
-                f"{vehicle_description}\n\n{vehicle['user_records_summary']}"
+            retrieval_query = self._build_retrieval_query(retrieval_question, vehicle)
+
+            if settings.low_memory_mode:
+                indexed_count = 0
+                reranked, retrieved_count = self._lightweight_rank(
+                    retrieval_query,
+                    documents,
+                    self.chunker,
+                    top_k=settings.rag_result_limit,
+                )
+            else:
+                yield {
+                    "event": "status",
+                    "data": {
+                        "stage": "indexing",
+                        "message": "Indexing and ranking matching vehicle passages...",
+                    },
+                }
+                indexed_count = self._index_documents(documents, vehicle)
+                retrieved = self.retrieval.retrieve(
+                    query=retrieval_query,
+                    vehicle=vehicle,
+                    limit=settings.rag_retrieval_limit,
+                )
+                retrieved_count = len(retrieved)
+                reranked = self.reranker.rerank(
+                    retrieval_query,
+                    retrieved,
+                    top_k=settings.rag_result_limit,
+                )
+
+            reranked = self._rerank_with_vehicle_score(reranked, vehicle)
+            context, sources = self._build_answer_context(reranked)
+            yield {
+                "event": "sources",
+                "data": {
+                    "sources": sources,
+                    "documents_retrieved": retrieved_count,
+                    "documents_indexed": indexed_count,
+                    "cached": False,
+                },
+            }
+            yield {
+                "event": "status",
+                "data": {
+                    "stage": "generating",
+                    "message": "Writing a cited answer...",
+                },
+            }
+
+            vehicle_description = self._format_vehicle_description(vehicle)
+            parts: list[str] = []
+            for chunk in self.answer_generator.stream_answer(
+                question=question,
+                context=context,
+                vehicle_context=vehicle_description,
+                assistant_instructions=assistant_instructions,
+            ):
+                parts.append(chunk)
+                yield {"event": "delta", "data": {"text": chunk}}
+
+            raw_answer = "".join(parts).strip()
+            require_citations = not bool(
+                assistant_instructions or vehicle.get("user_records_summary")
             )
+            validated_answer = validate_answer_citations(
+                raw_answer,
+                sources,
+                require_citations=require_citations,
+            )
+        except Exception:
+            record_rag_request(
+                duration_ms=(time.perf_counter() - started_at) * 1000,
+                cached=False,
+                error=True,
+            )
+            raise
 
-        parts: list[str] = []
-        for chunk in self.answer_generator.stream_answer(
-            question=question,
-            context=context,
-            vehicle_context=vehicle_description,
-            assistant_instructions=assistant_instructions,
-        ):
-            parts.append(chunk)
-            yield {"event": "delta", "data": {"text": chunk}}
-
-        raw_answer = "".join(parts).strip()
-        require_citations = not bool(
-            assistant_instructions or vehicle.get("user_records_summary")
+        record_rag_request(
+            duration_ms=(time.perf_counter() - started_at) * 1000,
+            cached=False,
+            fallback=(validated_answer == CITATION_VALIDATION_FALLBACK),
         )
-        validated_answer = self._validate_answer_citations(
-            raw_answer,
-            sources,
-            require_citations=require_citations,
-        )
-
         yield {
             "event": "done",
             "data": {

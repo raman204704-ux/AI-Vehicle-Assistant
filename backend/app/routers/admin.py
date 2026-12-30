@@ -6,6 +6,7 @@ from sqlalchemy.orm import Session
 
 from app.core.config import settings
 from app.core.dependencies import get_admin_user
+from app.core.telemetry import get_observability_snapshot
 from app.database.connection import get_db
 from app.models.diagnostic_session import DiagnosticSession
 from app.models.document import Document
@@ -256,6 +257,11 @@ def list_document_issues(db: Session = Depends(get_db)) -> list[AdminDocumentIss
 @router.post("/alerts/dispatch")
 def trigger_alerts_dispatch(db: Session = Depends(get_db)) -> dict[str, int]:
     return dispatch_all_due_alerts(db)
+
+
+@router.get("/observability")
+def get_observability() -> dict:
+    return get_observability_snapshot()
 
 
 def _as_utc(dt: datetime | None) -> datetime | None:

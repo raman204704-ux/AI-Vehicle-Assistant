@@ -1,9 +1,11 @@
 from collections.abc import Iterator
 import logging
+import time
 
 from groq import APIError, Groq
 
 from app.core.config import settings
+from app.core.telemetry import record_llm_usage
 from app.services.rag.errors import (
     RAGConfigurationError,
     RAGProviderError,
@@ -70,6 +72,7 @@ class AnswerGenerator:
         system_prompt = SYSTEM_PROMPT
         if assistant_instructions:
             system_prompt = f"{system_prompt}\n\n{assistant_instructions}"
+        started_at = time.perf_counter()
         try:
             response = client.chat.completions.create(
                 model=settings.groq_model,
@@ -92,11 +95,27 @@ class AnswerGenerator:
                 max_tokens=2048,
             )
         except APIError as error:
+            record_llm_usage(
+                model=settings.groq_model,
+                duration_ms=(time.perf_counter() - started_at) * 1000,
+                stream=False,
+                error=True,
+            )
             logger.exception("Groq maintenance-answer request failed")
             raise RAGProviderError(
                 "The answer generation provider could not complete the request"
             ) from error
 
+        usage = getattr(response, "usage", None)
+        record_llm_usage(
+            model=settings.groq_model,
+            duration_ms=(time.perf_counter() - started_at) * 1000,
+            prompt_tokens=getattr(usage, "prompt_tokens", 0) or 0,
+            completion_tokens=getattr(usage, "completion_tokens", 0) or 0,
+            total_tokens=getattr(usage, "total_tokens", 0) or 0,
+            stream=False,
+            error=False,
+        )
         if not response.choices:
             raise RAGProviderError("The answer provider returned no choices")
         answer = response.choices[0].message.content
@@ -132,6 +151,10 @@ class AnswerGenerator:
         system_prompt = SYSTEM_PROMPT
         if assistant_instructions:
             system_prompt = f"{system_prompt}\n\n{assistant_instructions}"
+        started_at = time.perf_counter()
+        prompt_tokens = 0
+        completion_tokens = 0
+        total_tokens = 0
         try:
             stream = client.chat.completions.create(
                 model=settings.groq_model,
@@ -153,9 +176,18 @@ class AnswerGenerator:
                 temperature=0.2,
                 max_tokens=2048,
                 stream=True,
+                stream_options={"include_usage": True},
             )
             emitted_any = False
             for chunk in stream:
+                usage = getattr(chunk, "usage", None)
+                if usage is not None:
+                    prompt_tokens = getattr(usage, "prompt_tokens", prompt_tokens) or prompt_tokens
+                    completion_tokens = (
+                        getattr(usage, "completion_tokens", completion_tokens)
+                        or completion_tokens
+                    )
+                    total_tokens = getattr(usage, "total_tokens", total_tokens) or total_tokens
                 if not chunk.choices:
                     continue
                 delta = getattr(chunk.choices[0], "delta", None)
@@ -164,8 +196,35 @@ class AnswerGenerator:
                     emitted_any = True
                     yield text
             if not emitted_any:
+                record_llm_usage(
+                    model=settings.groq_model,
+                    duration_ms=(time.perf_counter() - started_at) * 1000,
+                    prompt_tokens=prompt_tokens,
+                    completion_tokens=completion_tokens,
+                    total_tokens=total_tokens,
+                    stream=True,
+                    error=True,
+                )
                 raise RAGProviderError("The answer provider returned an empty answer")
+            record_llm_usage(
+                model=settings.groq_model,
+                duration_ms=(time.perf_counter() - started_at) * 1000,
+                prompt_tokens=prompt_tokens,
+                completion_tokens=completion_tokens,
+                total_tokens=total_tokens,
+                stream=True,
+                error=False,
+            )
         except APIError as error:
+            record_llm_usage(
+                model=settings.groq_model,
+                duration_ms=(time.perf_counter() - started_at) * 1000,
+                prompt_tokens=prompt_tokens,
+                completion_tokens=completion_tokens,
+                total_tokens=total_tokens,
+                stream=True,
+                error=True,
+            )
             logger.exception("Groq streaming maintenance-answer request failed")
             raise RAGProviderError(
                 "The answer generation provider could not complete the request"

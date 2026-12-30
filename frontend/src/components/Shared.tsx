@@ -369,21 +369,6 @@ export function SearchFilterBar({
   );
 }
 
-export function formatAmount(value: number): string {
-  return new Intl.NumberFormat(undefined, {
-    maximumFractionDigits: 0,
-  }).format(value);
-}
-
-export function formatDate(value: string | null | undefined): string {
-  if (!value) return "Not set";
-  return new Intl.DateTimeFormat(undefined, {
-    day: "numeric",
-    month: "short",
-    year: "numeric",
-  }).format(new Date(`${value.slice(0, 10)}T12:00:00`));
-}
-
 export function StatusBadge({ status }: { status: string }) {
   return (
     <span className={`status-badge ${status.replaceAll("_", "-")}`}>

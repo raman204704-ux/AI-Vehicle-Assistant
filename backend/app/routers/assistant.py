@@ -9,6 +9,7 @@ from sqlalchemy.orm import Session
 
 from app.core.dependencies import get_current_user
 from app.core.rate_limit import rate_limit
+from app.core.telemetry import record_rag_request
 from app.database.connection import get_db
 from app.models.user import User
 from app.models.vehicle import Vehicle
@@ -94,6 +95,7 @@ def ask_vehicle_question(
     if cache_key is not None:
         cached = get_cached_answer(db, cache_key)
         if cached is not None:
+            record_rag_request(duration_ms=0.0, cached=True)
             return AssistantResponse.model_validate(
                 {**cached, "question": request.question, "cached": True}
             )
@@ -181,6 +183,7 @@ def ask_vehicle_question_stream(
                     )
                     cached = get_cached_answer(stream_db, cache_key)
                     if cached is not None:
+                        record_rag_request(duration_ms=0.0, cached=True)
                         generated_at = cached.get("generated_at") or datetime.now(timezone.utc)
                         yield _format_sse(
                             "sources",

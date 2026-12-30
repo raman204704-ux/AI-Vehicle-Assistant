@@ -19,7 +19,7 @@ import {
   type MechanicResponse,
   type Source,
 } from "../api";
-import { useVehicle } from "../components/AppShell";
+import { useVehicle } from "../components/vehicleContext";
 import {
   ErrorBanner,
   LoadingState,
@@ -49,19 +49,16 @@ export function MechanicPage() {
 
   useEffect(() => {
     let cancelled = false;
-    setSessions([]);
-    setMessages([]);
-    setSessionId(null);
-    setCitations({});
     if (!activeVehicleId) return;
-    setLoadingSessions(true);
-    api<DiagnosticSession[]>(
+    void api<DiagnosticSession[]>(
       `/mechanic/vehicles/${activeVehicleId}/sessions`,
     )
       .then((result) => {
         if (cancelled) return;
         setSessions(result);
         setSessionId(result[0]?.id ?? null);
+        if (!result[0]) setMessages([]);
+        setCitations({});
       })
       .catch((reason: unknown) => {
         if (!cancelled) {
@@ -81,15 +78,13 @@ export function MechanicPage() {
   useEffect(() => {
     let cancelled = false;
     if (!sessionId) {
-      setMessages([]);
       return;
     }
     if (skipFetchSessionIdRef.current === sessionId) {
       skipFetchSessionIdRef.current = null;
       return;
     }
-    setLoadingMessages(true);
-    api<DiagnosticMessage[]>(`/mechanic/sessions/${sessionId}/messages`)
+    void api<DiagnosticMessage[]>(`/mechanic/sessions/${sessionId}/messages`)
       .then((result) => {
         if (!cancelled) setMessages(result);
       })

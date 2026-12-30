@@ -14,7 +14,7 @@ import { useEffect, useRef, useState, type FormEvent } from "react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
 
 import { warmUpBackend } from "../api";
-import { useAuth } from "../auth/AuthContext";
+import { useAuth } from "../auth/authContextDef";
 import { ErrorBanner } from "../components/Shared";
 
 const GOOGLE_CLIENT_ID = (

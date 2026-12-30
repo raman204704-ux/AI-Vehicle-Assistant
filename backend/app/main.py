@@ -16,6 +16,10 @@ from sqlalchemy import text
 from sqlalchemy.exc import SQLAlchemyError
 
 from app.core.config import settings
+from app.core.telemetry import (
+    record_http_request,
+    record_unhandled_error,
+)
 from app.database.connection import engine
 from app.routers import (
     admin,
@@ -114,6 +118,7 @@ async def request_logging_middleware(request: Request, call_next):
     started_at = time.perf_counter()
     response = await call_next(request)
     duration_ms = round((time.perf_counter() - started_at) * 1000, 2)
+    record_http_request(response.status_code, duration_ms)
     response.headers["X-Request-ID"] = request_id
     response.headers.setdefault("Cache-Control", "private, no-store")
     response.headers.setdefault("X-Content-Type-Options", "nosniff")
@@ -173,6 +178,7 @@ async def unexpected_error_handler(
     request: Request,
     error: Exception,
 ) -> JSONResponse:
+    record_unhandled_error()
     _log_event(
         logging.ERROR,
         "unhandled_request_error",

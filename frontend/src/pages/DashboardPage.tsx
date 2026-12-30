@@ -33,19 +33,18 @@ import {
   type Reminder,
   type ServiceRecord,
 } from "../api";
-import { useVehicle } from "../components/AppShell";
+import { useVehicle } from "../components/vehicleContext";
 import {
   DashboardSkeleton,
   EmptyState,
   ErrorBanner,
-  formatAmount,
-  formatDate,
   LoadingState,
   PageHeader,
   Panel,
   StatCard,
   StatusBadge,
 } from "../components/Shared";
+import { formatAmount, formatDate } from "../utils/format";
 import { decodeIndianPlate } from "../utils/rtoDecoder";
 
 interface DashboardData {
@@ -67,11 +66,8 @@ export function DashboardPage() {
   useEffect(() => {
     let cancelled = false;
     if (!activeVehicle) {
-      setData(null);
       return;
     }
-    setLoading(true);
-    setError("");
     const vehicleId = activeVehicle.id;
     Promise.all([
       api<ExpenseSummary>(`/analytics/vehicles/${vehicleId}/summary`),

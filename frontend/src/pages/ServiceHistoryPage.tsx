@@ -14,20 +14,19 @@ import {
   type ServiceRecord,
   type ServiceRecordInput,
 } from "../api";
-import { useVehicle } from "../components/AppShell";
+import { useVehicle } from "../components/vehicleContext";
 import {
   CardListSkeleton,
   ConfirmModal,
   EmptyState,
   ErrorBanner,
-  formatAmount,
-  formatDate,
   PageHeader,
   Panel,
   SearchFilterBar,
   StatusBadge,
 } from "../components/Shared";
-import { useToast } from "../components/Toast";
+import { useToast } from "../components/toastContext";
+import { formatAmount, formatDate } from "../utils/format";
 
 const SERVICE_TYPE_PRESETS = [
   "1st Service",

@@ -18,9 +18,7 @@ import {
   X,
 } from "lucide-react";
 import {
-  createContext,
   useCallback,
-  useContext,
   useEffect,
   useMemo,
   useState,
@@ -28,24 +26,14 @@ import {
 import { NavLink, Outlet, useLocation, useNavigate } from "react-router-dom";
 
 import { api, type Vehicle } from "../api";
-import { useAuth } from "../auth/AuthContext";
+import { useAuth } from "../auth/authContextDef";
 import { ErrorBanner, Modal } from "./Shared";
-
-interface VehicleContextValue {
-  vehicles: Vehicle[];
-  activeVehicle: Vehicle | null;
-  activeVehicleId: number | null;
-  setActiveVehicleId: (id: number) => void;
-  reloadVehicles: () => Promise<void>;
-  loadingVehicles: boolean;
-}
+import { VehicleContext } from "./vehicleContext";
 
 interface BeforeInstallPromptEvent extends Event {
   prompt: () => Promise<void>;
   userChoice: Promise<{ outcome: "accepted" | "dismissed" }>;
 }
-
-const VehicleContext = createContext<VehicleContextValue | null>(null);
 
 const navigation = [
   { to: "/", label: "Overview", icon: LayoutDashboard, end: true },
@@ -69,12 +57,6 @@ const routeTitles: Record<string, string> = {
   "/documents": "Documents",
   "/admin": "Admin console",
 };
-
-export function useVehicle() {
-  const context = useContext(VehicleContext);
-  if (!context) throw new Error("useVehicle must be used inside AppShell");
-  return context;
-}
 
 export function AppShell() {
   const { user, signOut, deleteAccount } = useAuth();
@@ -128,21 +110,26 @@ export function AppShell() {
   }, []);
 
   useEffect(() => {
-    void reloadVehicles().catch(() => undefined);
-  }, [reloadVehicles, user?.id]);
-
-  useEffect(() => {
-    if (loadingVehicles) return;
-    if (vehicles.length === 0) {
-      updateActiveVehicleId(null);
-      window.localStorage.removeItem("motorly_vehicle_id");
-      return;
-    }
-    if (!vehicles.some((vehicle) => vehicle.id === activeVehicleId)) {
-      updateActiveVehicleId(vehicles[0].id);
-      window.localStorage.setItem("motorly_vehicle_id", String(vehicles[0].id));
-    }
-  }, [vehicles, activeVehicleId, loadingVehicles]);
+    let cancelled = false;
+    void api<Vehicle[]>("/vehicles")
+      .then((result) => {
+        if (cancelled) return;
+        setVehicles(Array.isArray(result) ? result : []);
+        setShellError("");
+      })
+      .catch((reason: unknown) => {
+        if (cancelled) return;
+        setShellError(
+          reason instanceof Error ? reason.message : "Could not load vehicles",
+        );
+      })
+      .finally(() => {
+        if (!cancelled) setLoadingVehicles(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [user?.id]);
 
   const setActiveVehicleId = useCallback((id: number) => {
     updateActiveVehicleId(id);
@@ -150,7 +137,10 @@ export function AppShell() {
   }, []);
 
   const activeVehicle =
-    vehicles.find((vehicle) => vehicle.id === activeVehicleId) ?? null;
+    vehicles.find((vehicle) => vehicle.id === activeVehicleId) ??
+    vehicles[0] ??
+    null;
+  const effectiveActiveVehicleId = activeVehicle?.id ?? null;
 
   const reloadUnread = useCallback(async () => {
     try {
@@ -164,13 +154,24 @@ export function AppShell() {
   }, []);
 
   useEffect(() => {
-    void reloadUnread();
-    window.addEventListener("motorly:notifications-updated", reloadUnread);
-    return () =>
-      window.removeEventListener(
-        "motorly:notifications-updated",
-        reloadUnread,
-      );
+    let cancelled = false;
+    void api<{ id: number }[]>(
+      "/reminders/notifications?unread_only=true&limit=100",
+    )
+      .then((notifications) => {
+        if (!cancelled) setUnreadCount(notifications.length);
+      })
+      .catch((reason: unknown) => {
+        if (!cancelled && reason instanceof Error) setShellError(reason.message);
+      });
+    const onUpdated = () => {
+      void reloadUnread();
+    };
+    window.addEventListener("motorly:notifications-updated", onUpdated);
+    return () => {
+      cancelled = true;
+      window.removeEventListener("motorly:notifications-updated", onUpdated);
+    };
   }, [reloadUnread, location.pathname]);
 
   useEffect(() => {
@@ -197,7 +198,7 @@ export function AppShell() {
     () => ({
       vehicles,
       activeVehicle,
-      activeVehicleId,
+      activeVehicleId: effectiveActiveVehicleId,
       setActiveVehicleId,
       reloadVehicles,
       loadingVehicles,
@@ -205,7 +206,7 @@ export function AppShell() {
     [
       vehicles,
       activeVehicle,
-      activeVehicleId,
+      effectiveActiveVehicleId,
       setActiveVehicleId,
       reloadVehicles,
       loadingVehicles,

@@ -3,7 +3,7 @@ import { useState, type FormEvent } from "react";
 import ReactMarkdown from "react-markdown";
 
 import { api, streamSse, type AssistantResponse, type Source } from "../api";
-import { useVehicle } from "../components/AppShell";
+import { useVehicle } from "../components/vehicleContext";
 import {
   ErrorBanner,
   LoadingState,

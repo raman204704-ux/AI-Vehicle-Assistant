@@ -18,21 +18,20 @@ import {
   type DocumentOverviewItem,
   type DocumentRecord,
 } from "../api";
-import { useVehicle } from "../components/AppShell";
+import { useVehicle } from "../components/vehicleContext";
 import {
   CardListSkeleton,
   ConfirmModal,
   EmptyState,
   ErrorBanner,
-  formatAmount,
-  formatDate,
   Modal,
   PageHeader,
   Panel,
   SearchFilterBar,
   StatusBadge,
 } from "../components/Shared";
-import { useToast } from "../components/Toast";
+import { useToast } from "../components/toastContext";
+import { formatAmount, formatDate } from "../utils/format";
 
 function formatBytes(bytes: number | null): string {
   if (bytes === null) return "Size not available";
@@ -129,8 +128,37 @@ export function DocumentsPage() {
   }, [activeVehicle?.id]);
 
   useEffect(() => {
-    void loadDocuments();
-  }, [loadDocuments]);
+    let cancelled = false;
+    const vehicleId = activeVehicle?.id;
+    if (!vehicleId) return;
+    void Promise.all([
+      api<DocumentRecord[]>(
+        `/vehicles/${vehicleId}/documents?skip=0&limit=100`,
+      ),
+      api<DocumentOverview>(`/vehicles/${vehicleId}/documents/overview`),
+    ])
+      .then(([docs, overviewData]) => {
+        if (cancelled) return;
+        setDocuments(docs);
+        setOverview(overviewData);
+        setError("");
+      })
+      .catch((reason: unknown) => {
+        if (!cancelled) {
+          setError(
+            reason instanceof Error
+              ? reason.message
+              : "Could not load documents",
+          );
+        }
+      })
+      .finally(() => {
+        if (!cancelled) setLoading(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [activeVehicle?.id]);
 
   async function upload(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();

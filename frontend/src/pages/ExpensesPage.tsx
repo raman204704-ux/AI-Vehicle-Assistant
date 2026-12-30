@@ -26,21 +26,20 @@ import {
   type Vehicle,
   type YearlyExpense,
 } from "../api";
-import { useVehicle } from "../components/AppShell";
+import { useVehicle } from "../components/vehicleContext";
 import {
   ConfirmModal,
   DashboardSkeleton,
   EmptyState,
   ErrorBanner,
-  formatAmount,
-  formatDate,
   Modal,
   PageHeader,
   Panel,
   SearchFilterBar,
   StatCard,
 } from "../components/Shared";
-import { useToast } from "../components/Toast";
+import { useToast } from "../components/toastContext";
+import { formatAmount, formatDate } from "../utils/format";
 
 interface ExpenseData {
   summary: ExpenseSummary;
@@ -129,8 +128,60 @@ export function ExpensesPage() {
   }, [activeVehicle]);
 
   useEffect(() => {
-    void loadExpenses();
-  }, [loadExpenses]);
+    let cancelled = false;
+    if (!activeVehicle) return;
+    const vehicleId = activeVehicle.id;
+    void Promise.all([
+      api<ExpenseSummary>(`/analytics/vehicles/${vehicleId}/summary`),
+      api<CategoryExpense[]>(`/analytics/vehicles/${vehicleId}/categories`),
+      api<MonthlyExpense[]>(`/analytics/vehicles/${vehicleId}/monthly`),
+      api<YearlyExpense[]>(`/analytics/vehicles/${vehicleId}/yearly`),
+      api<ServiceTypeExpense[]>(`/analytics/vehicles/${vehicleId}/services`),
+      api<VehicleExpenseComparison[]>("/analytics/expenses/comparison"),
+      api<Vehicle[]>("/vehicles"),
+      api<ExpenseRecord[]>(`/analytics/vehicles/${vehicleId}/expenses`),
+    ])
+      .then(
+        ([
+          summary,
+          categories,
+          monthly,
+          yearly,
+          services,
+          comparison,
+          allVehicles,
+          expenses,
+        ]) => {
+          if (cancelled) return;
+          setData({
+            summary,
+            categories,
+            monthly,
+            yearly,
+            services,
+            comparison,
+            expenses,
+          });
+          setVehicles(allVehicles);
+          setError("");
+        },
+      )
+      .catch((reason: unknown) => {
+        if (!cancelled) {
+          setError(
+            reason instanceof Error
+              ? reason.message
+              : "Could not load expenses",
+          );
+        }
+      })
+      .finally(() => {
+        if (!cancelled) setLoading(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [activeVehicle]);
 
   async function saveExpense(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
